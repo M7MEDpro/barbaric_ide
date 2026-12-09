@@ -91,6 +91,27 @@ const List<ProjectTemplate> projectTemplates = [
         '}\n',
   ),
   ProjectTemplate(
+    id: 'flutter',
+    name: 'Flutter',
+    subtitle: 'Cross-platform Flutter app',
+    entryFile: 'lib/main.dart',
+    toolchainCommand: 'flutter',
+    buildTools: ['Flutter App'],
+    starterCode: 'import \'package:flutter/material.dart\';\n\n'
+        'void main() => runApp(const MainApp());\n\n'
+        'class MainApp extends StatelessWidget {\n'
+        '  const MainApp({super.key});\n\n'
+        '  @override\n'
+        '  Widget build(BuildContext context) {\n'
+        '    return const MaterialApp(\n'
+        '      home: Scaffold(\n'
+        '        body: Center(child: Text(\'Hello, Flutter!\')),\n'
+        '      ),\n'
+        '    );\n'
+        '  }\n'
+        '}\n',
+  ),
+  ProjectTemplate(
     id: 'js',
     name: 'JavaScript',
     subtitle: 'Node.js script',
@@ -136,7 +157,7 @@ const List<ProjectTemplate> projectTemplates = [
 String defaultProjectsParent() {
   final home = Platform.environment['USERPROFILE'] ?? Directory.systemTemp.path;
   final docs = Directory(p.join(home, 'Documents'));
-  final projects = Directory(p.join(docs.existsSync() ? docs.path : home, 'SimpleIDE Projects'));
+  final projects = Directory(p.join(docs.existsSync() ? docs.path : home, 'Barbaric IDE Projects'));
   return projects.existsSync() ? projects.path : (docs.existsSync() ? docs.path : home);
 }
 
@@ -219,6 +240,19 @@ Future<({String projectDir, String? entryPath})> createProject({
           'version: 0.1.0\n\n'
           'environment:\n'
           '  sdk: ^3.0.0\n';
+    case 'Flutter App':
+      relEntry = p.join('lib', 'main.dart');
+      extraFiles['pubspec.yaml'] = 'name: $pkgName\n'
+          'description: A new Flutter project.\n'
+          'publish_to: none\n'
+          'version: 0.1.0+1\n\n'
+          'environment:\n'
+          '  sdk: ^3.0.0\n\n'
+          'dependencies:\n'
+          '  flutter:\n'
+          '    sdk: flutter\n\n'
+          'flutter:\n'
+          '  uses-material-design: true\n';
     case 'npm':
       extraFiles['package.json'] = '{\n'
           '  "name": "$pkgName",\n'

@@ -3,7 +3,7 @@
 import 'package:simple_ide/features/settings/settings.dart';
 
 /**
- * A host compiler or interpreter SimpleIDE can delegate to.
+ * A host compiler or interpreter Barbaric IDE can delegate to.
  */
 class Toolchain {
   Toolchain(this.name, this.command, this.versionArgs, this.languages);
@@ -22,6 +22,7 @@ List<Toolchain> knownToolchains() => [
       Toolchain('Java', 'java', ['--version'], 'Java'),
       Toolchain('Node.js', 'node', ['--version'], 'JavaScript'),
       Toolchain('Dart', 'dart', ['--version'], 'Dart'),
+      Toolchain('Flutter', 'flutter', ['--version'], 'Flutter'),
       Toolchain('Go', 'go', ['version'], 'Go'),
       Toolchain('Rust', 'rustc', ['--version'], 'Rust'),
     ];

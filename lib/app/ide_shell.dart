@@ -11,6 +11,9 @@ import 'package:simple_ide/app/ide_controller.dart';
 import 'package:simple_ide/shared/tokens.dart';
 import 'package:simple_ide/app/bars.dart';
 import 'package:simple_ide/features/agent/agent_panel.dart';
+import 'package:simple_ide/features/extensions/extension_registry.dart';
+import 'package:simple_ide/features/extensions/extensions_panel.dart';
+import 'package:simple_ide/features/extensions/flutter_panel.dart';
 import 'package:simple_ide/features/runner/console_panel.dart';
 import 'package:simple_ide/features/editor/editor_pane.dart';
 import 'package:simple_ide/features/explorer/explorer_panel.dart';
@@ -61,6 +64,7 @@ class _IdeShellState extends ConsumerState<IdeShell> {
       newFile: _newFile,
       quickOpen: () => showPalette(context, commands: _commands()),
       commandPalette: () => showPalette(context, commands: _commands(), commandMode: true),
+      goToSymbol: () => showPalette(context, commands: _commands(), symbolMode: true),
       settings: () => showSettings(context),
       goToLine: _goToLine,
       editorIntent: _editorIntent,
@@ -120,6 +124,10 @@ class _IdeShellState extends ConsumerState<IdeShell> {
     return [
       PaletteCommand('Run file', i.runActive, shortcut: 'F5', group: 'Run'),
       PaletteCommand('Build project', i.runPrimaryBuild, shortcut: 'Ctrl+Shift+B', group: 'Run'),
+      if (i.isExtensionActive(ExtensionId.flutter)) ...[
+        PaletteCommand('Flutter: Hot Reload', i.flutterHotReload, shortcut: 'Ctrl+\\', group: 'Run'),
+        PaletteCommand('Flutter: Hot Restart', i.flutterHotRestart, shortcut: 'Ctrl+Shift+\\', group: 'Run'),
+      ],
       PaletteCommand('Stop', i.stopRun, shortcut: 'Shift+F5', group: 'Run'),
       PaletteCommand('Clear console', i.console.clear, group: 'Run'),
       PaletteCommand('Focus console input', () {
@@ -134,16 +142,28 @@ class _IdeShellState extends ConsumerState<IdeShell> {
       PaletteCommand('Save', i.saveActive, shortcut: 'Ctrl+S', group: 'File'),
       PaletteCommand('Save all', i.saveAll, shortcut: 'Ctrl+Shift+S', group: 'File'),
       PaletteCommand('Close tab', () => i.closeTab(i.activeIndex), shortcut: 'Ctrl+W', group: 'File'),
+      PaletteCommand('Reopen closed tab', i.reopenClosedTab, shortcut: 'Ctrl+Shift+T', group: 'File'),
       PaletteCommand('Close all tabs', () => i.closeWhere((_) => true), group: 'File'),
       PaletteCommand('Close folder', i.closeFolder, group: 'File'),
       PaletteCommand('Find', () => _editorIntent(const CodeShortcutFindIntent()), shortcut: 'Ctrl+F', group: 'Edit'),
       PaletteCommand('Replace', () => _editorIntent(const CodeShortcutReplaceIntent()), shortcut: 'Ctrl+H', group: 'Edit'),
       PaletteCommand('Go to line', _goToLine, shortcut: 'Ctrl+G', group: 'Edit'),
+      PaletteCommand('Go to symbol in file', () => showPalette(context, commands: _commands(), symbolMode: true), shortcut: 'Ctrl+Shift+O', group: 'Edit'),
+      PaletteCommand('Format document', i.formatActive, shortcut: 'Shift+Alt+F', group: 'Edit'),
+      PaletteCommand('Move line up', () => i.moveActiveLine(-1), shortcut: 'Alt+Up', group: 'Edit'),
+      PaletteCommand('Move line down', () => i.moveActiveLine(1), shortcut: 'Alt+Down', group: 'Edit'),
+      PaletteCommand('Duplicate line', i.duplicateActiveLine, shortcut: 'Shift+Alt+Down', group: 'Edit'),
       PaletteCommand('Toggle line comment', () => _editorIntent(const CodeShortcutCommentIntent(true)), shortcut: 'Ctrl+/', group: 'Edit'),
+      if (i.isExtensionActive(ExtensionId.cpp))
+        PaletteCommand('Switch C/C++ Header/Source', i.switchCppHeaderSource, shortcut: 'Alt+O', group: 'Edit'),
+      PaletteCommand('Trim workspace & console caches', i.trimResources, group: 'Preferences'),
       PaletteCommand('Toggle explorer', () => i.selectSidebar(SidebarTab.explorer), shortcut: 'Ctrl+B', group: 'View'),
       PaletteCommand('Search in project', () => i.selectSidebar(SidebarTab.search), shortcut: 'Ctrl+Shift+F', group: 'View'),
       PaletteCommand('Source Control (Git / GitHub)', () => i.selectSidebar(SidebarTab.git), shortcut: 'Ctrl+Shift+G', group: 'View'),
       PaletteCommand('Agent CLI chat', () => i.selectSidebar(SidebarTab.agent), shortcut: 'Ctrl+Shift+A', group: 'View'),
+      PaletteCommand('Extensions', () => i.selectSidebar(SidebarTab.extensions), shortcut: 'Ctrl+Shift+X', group: 'View'),
+      if (i.isExtensionActive(ExtensionId.flutter))
+        PaletteCommand('Flutter & Devices', () => i.selectSidebar(SidebarTab.flutter), shortcut: 'Ctrl+Shift+D', group: 'View'),
       PaletteCommand('Toggle console', i.toggleConsole, shortcut: 'Ctrl+J', group: 'View'),
       PaletteCommand('Toggle word wrap', i.toggleWordWrap, shortcut: 'Alt+Z', group: 'View'),
       PaletteCommand('Zoom in', () => i.zoom(1), shortcut: 'Ctrl+=', group: 'View'),
@@ -170,23 +190,18 @@ class _IdeShellState extends ConsumerState<IdeShell> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 16, 16, 8),
-                child: Row(
-                  children: [
-                    Text('Keyboard shortcuts', style: Tk.ui.copyWith(fontSize: 15, fontWeight: FontWeight.w600, color: Tk.textStrong)),
-                    const Spacer(),
-                    IconBtn(icon: Icons.close_rounded, tooltip: 'Close', onPressed: () => Navigator.pop(ctx)),
-                  ],
-                ),
-              ),
+              DialogHeader(title: 'Keyboard shortcuts', onClose: () => Navigator.pop(ctx)),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+                  padding: const EdgeInsets.fromLTRB(22, 10, 22, 18),
                   children: [
                     for (final c in [
                       ..._commands().where((c) => c.shortcut != null),
+                      PaletteCommand('Toggle word wrap', () {}, shortcut: 'Alt+Z', group: 'View'),
+                      PaletteCommand('Switch to tab 1–9', () {}, shortcut: 'Ctrl+1..9', group: 'View'),
                       PaletteCommand('Next / previous tab', () {}, shortcut: 'Ctrl+Tab', group: 'View'),
+                      PaletteCommand('Clear console output', () {}, shortcut: 'Ctrl+L', group: 'Run'),
+                      PaletteCommand('Interrupt running program', () {}, shortcut: 'Ctrl+C', group: 'Run'),
                       PaletteCommand('Command history in console', () {}, shortcut: 'Up', group: 'Run'),
                       PaletteCommand('Send end of input', () {}, shortcut: 'Ctrl+Z', group: 'Run'),
                       PaletteCommand('Fold or unfold block', () {}, shortcut: 'Click gutter', group: 'Edit'),
@@ -226,7 +241,7 @@ class _IdeShellState extends ConsumerState<IdeShell> {
               children: [
                 const AppMark(size: 36),
                 const SizedBox(height: 16),
-                Text('SimpleIDE 1.0', style: Tk.ui.copyWith(fontSize: 18, fontWeight: FontWeight.w600, color: Tk.textStrong)),
+                Text('Barbaric IDE 1.0', style: Tk.ui.copyWith(fontSize: 18, fontWeight: FontWeight.w600, color: Tk.textStrong)),
                 const SizedBox(height: 8),
                 Text(
                   'A lightweight desktop IDE: code editor, file explorer, tabs, one-click run, an interactive console, '
@@ -265,13 +280,53 @@ class _IdeShellState extends ConsumerState<IdeShell> {
       i.toggleWordWrap();
       return true;
     }
+    if (alt && !ctrl && shift && key == LogicalKeyboardKey.keyF) {
+      run(i.formatActive);
+      return true;
+    }
+    if (alt && !ctrl && !shift && key == LogicalKeyboardKey.arrowUp) {
+      i.moveActiveLine(-1);
+      return true;
+    }
+    if (alt && !ctrl && key == LogicalKeyboardKey.arrowDown) {
+      if (shift) {
+        i.duplicateActiveLine();
+      } else {
+        i.moveActiveLine(1);
+      }
+      return true;
+    }
+    if (alt && !ctrl && key == LogicalKeyboardKey.keyO && i.isExtensionActive(ExtensionId.cpp)) {
+      run(i.switchCppHeaderSource);
+      return true;
+    }
     if (!ctrl || alt) return false;
+
+    final tabDigits = <LogicalKeyboardKey, int>{
+      LogicalKeyboardKey.digit1: 1,
+      LogicalKeyboardKey.digit2: 2,
+      LogicalKeyboardKey.digit3: 3,
+      LogicalKeyboardKey.digit4: 4,
+      LogicalKeyboardKey.digit5: 5,
+      LogicalKeyboardKey.digit6: 6,
+      LogicalKeyboardKey.digit7: 7,
+      LogicalKeyboardKey.digit8: 8,
+      LogicalKeyboardKey.digit9: 9,
+    };
+    if (!shift && tabDigits.containsKey(key) && i.docs.isNotEmpty) {
+      i.activateTabByNumber(tabDigits[key]!);
+      return true;
+    }
 
     final handlers = <LogicalKeyboardKey, VoidCallback>{
       LogicalKeyboardKey.keyS: () => shift ? i.saveAll() : i.saveActive(),
-      LogicalKeyboardKey.keyO: _openFolder,
+      LogicalKeyboardKey.keyO: shift
+          ? () => showPalette(context, commands: _commands(), symbolMode: true)
+          : _openFolder,
       LogicalKeyboardKey.keyN: shift ? _newProject : _newFile,
       LogicalKeyboardKey.keyW: () => i.closeTab(i.activeIndex),
+      LogicalKeyboardKey.f4: () => i.closeTab(i.activeIndex),
+      if (shift) LogicalKeyboardKey.keyT: () => run(i.reopenClosedTab),
       LogicalKeyboardKey.keyB: () {
         if (shift) {
           i.runPrimaryBuild();
@@ -286,6 +341,10 @@ class _IdeShellState extends ConsumerState<IdeShell> {
       },
       LogicalKeyboardKey.keyP: () => showPalette(context, commands: _commands(), commandMode: shift),
       if (shift)
+        LogicalKeyboardKey.keyE: () {
+          if (i.workspace != null) i.selectSidebar(SidebarTab.explorer);
+        },
+      if (shift)
         LogicalKeyboardKey.keyF: () {
           if (i.workspace != null) i.selectSidebar(SidebarTab.search);
         },
@@ -298,6 +357,24 @@ class _IdeShellState extends ConsumerState<IdeShell> {
         LogicalKeyboardKey.keyA: () {
           if (i.workspace != null) i.selectSidebar(SidebarTab.agent);
         },
+      if (shift)
+        LogicalKeyboardKey.keyX: () {
+          if (i.workspace != null) i.selectSidebar(SidebarTab.extensions);
+        },
+      if (shift)
+        LogicalKeyboardKey.keyD: () {
+          if (i.workspace != null && i.isExtensionActive(ExtensionId.flutter)) {
+            i.selectSidebar(SidebarTab.flutter);
+          }
+        },
+      LogicalKeyboardKey.backslash: () {
+        if (!i.isExtensionActive(ExtensionId.flutter)) return;
+        if (shift) {
+          run(i.flutterHotRestart);
+        } else {
+          run(i.flutterHotReload);
+        }
+      },
       LogicalKeyboardKey.comma: () => showSettings(context),
       LogicalKeyboardKey.tab: () => i.cycleTabs(shift ? -1 : 1),
       LogicalKeyboardKey.equal: () => i.zoom(1),
@@ -345,6 +422,8 @@ class _IdeShellState extends ConsumerState<IdeShell> {
                               SidebarTab.search => SearchPanel(key: ValueKey(('search', ws))),
                               SidebarTab.git => GitPanel(key: ValueKey(('git', ws))),
                               SidebarTab.agent => AgentPanel(key: ValueKey(('agent', ws))),
+                              SidebarTab.extensions => ExtensionsPanel(key: ValueKey(('ext', ws))),
+                              SidebarTab.flutter => FlutterPanel(key: ValueKey(('flutter', ws))),
                             },
                           ),
                           Splitter(axis: Axis.horizontal, onDrag: (dx) => ide.setSidebarWidth(sidebarW + dx)),
@@ -392,6 +471,8 @@ class _IdeShellState extends ConsumerState<IdeShell> {
         onNewFile: _newFile,
         onQuickOpen: _actions.quickOpen,
         onCommandPalette: _actions.commandPalette,
+        onSearch: () => ide.selectSidebar(SidebarTab.search),
+        onExtensions: () => ide.selectSidebar(SidebarTab.extensions),
         onSettings: _actions.settings,
       );
     }

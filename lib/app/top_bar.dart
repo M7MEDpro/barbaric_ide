@@ -6,6 +6,8 @@ import 'package:re_editor/re_editor.dart';
 
 import 'package:simple_ide/app/ide_controller.dart';
 import 'package:simple_ide/app/shell_actions.dart';
+import 'package:simple_ide/features/extensions/extension_registry.dart';
+import 'package:simple_ide/features/extensions/flutter_service.dart';
 import 'package:simple_ide/features/project/project_config_dialog.dart';
 import 'package:simple_ide/features/runner/build_tools.dart';
 import 'package:simple_ide/shared/tokens.dart';
@@ -39,6 +41,8 @@ class TopBar extends ConsumerWidget {
         builder: (context, box) {
           final showSearch = hasWs && box.maxWidth >= 520;
           final showDocName = box.maxWidth >= 680;
+          final showDevicePicker = hasWs && ide.isExtensionActive(ExtensionId.flutter) && box.maxWidth >= 780;
+          final flutterActive = hasWs && ide.isExtensionActive(ExtensionId.flutter);
           return Row(
             children: [
               const SizedBox(width: 4),
@@ -84,6 +88,12 @@ class TopBar extends ConsumerWidget {
                       item('Replace', hasDoc ? () => a.editorIntent(const CodeShortcutReplaceIntent()) : null, const SingleActivator(LogicalKeyboardKey.keyH, control: ctrl)),
                       item('Toggle line comment', hasDoc ? () => a.editorIntent(const CodeShortcutCommentIntent(true)) : null, const SingleActivator(LogicalKeyboardKey.slash, control: ctrl)),
                       item('Go to line…', hasDoc ? a.goToLine : null, const SingleActivator(LogicalKeyboardKey.keyG, control: ctrl)),
+                      item('Go to symbol…', hasDoc ? a.goToSymbol : null, const SingleActivator(LogicalKeyboardKey.keyO, control: ctrl, shift: true)),
+                      const Divider(height: 9),
+                      item('Format document', hasDoc ? ide.formatActive : null, const SingleActivator(LogicalKeyboardKey.keyF, shift: true, alt: true)),
+                      item('Move line up', hasDoc ? () => ide.moveActiveLine(-1) : null, const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true)),
+                      item('Move line down', hasDoc ? () => ide.moveActiveLine(1) : null, const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true)),
+                      item('Duplicate line', hasDoc ? ide.duplicateActiveLine : null, const SingleActivator(LogicalKeyboardKey.arrowDown, shift: true, alt: true)),
                     ],
                     child: const Text('Edit'),
                   ),
@@ -93,11 +103,17 @@ class TopBar extends ConsumerWidget {
                       item('Go to file…', hasWs ? a.quickOpen : null, const SingleActivator(LogicalKeyboardKey.keyP, control: ctrl)),
                       const Divider(height: 9),
                       CheckboxMenuButton(
-                        value: ide.settings.sidebarVisible,
-                        onChanged: hasWs ? (_) => ide.toggleSidebar() : null,
+                        value: ide.settings.sidebarVisible && ide.sidebarTab == SidebarTab.explorer,
+                        onChanged: hasWs ? (_) => ide.selectSidebar(SidebarTab.explorer) : null,
                         shortcut: const SingleActivator(LogicalKeyboardKey.keyB, control: ctrl),
                         child: const Text('Explorer'),
                       ),
+                      item('Search in project', hasWs ? () => ide.selectSidebar(SidebarTab.search) : null, const SingleActivator(LogicalKeyboardKey.keyF, control: ctrl, shift: true)),
+                      item('Source Control', hasWs ? () => ide.selectSidebar(SidebarTab.git) : null, const SingleActivator(LogicalKeyboardKey.keyG, control: ctrl, shift: true)),
+                      item('Agent CLI', hasWs ? () => ide.selectSidebar(SidebarTab.agent) : null, const SingleActivator(LogicalKeyboardKey.keyA, control: ctrl, shift: true)),
+                      item('Extensions', hasWs ? () => ide.selectSidebar(SidebarTab.extensions) : null, const SingleActivator(LogicalKeyboardKey.keyX, control: ctrl, shift: true)),
+                      if (flutterActive)
+                        item('Flutter & Devices', () => ide.selectSidebar(SidebarTab.flutter), const SingleActivator(LogicalKeyboardKey.keyD, control: ctrl, shift: true)),
                       CheckboxMenuButton(
                         value: ide.settings.consoleVisible,
                         onChanged: (_) => ide.toggleConsole(),
@@ -119,8 +135,28 @@ class TopBar extends ConsumerWidget {
                   ),
                   SubmenuButton(
                     menuChildren: [
-                      item('Run', (hasDoc || (ide.projectConfig.runCommand?.isNotEmpty ?? false)) ? ide.runActive : null, const SingleActivator(LogicalKeyboardKey.f5)),
-                      item('Build project', (ide.buildTasks.isNotEmpty || (ide.projectConfig.buildCommand?.isNotEmpty ?? false)) ? ide.runPrimaryBuild : null, const SingleActivator(LogicalKeyboardKey.keyB, control: ctrl, shift: true)),
+                      item(
+                        'Run',
+                        (hasDoc || (ide.projectConfig.runCommand?.isNotEmpty ?? false) || flutterActive) ? ide.runActive : null,
+                        const SingleActivator(LogicalKeyboardKey.f5),
+                      ),
+                      item(
+                        'Build project',
+                        (ide.buildTasks.isNotEmpty || (ide.projectConfig.buildCommand?.isNotEmpty ?? false)) ? ide.runPrimaryBuild : null,
+                        const SingleActivator(LogicalKeyboardKey.keyB, control: ctrl, shift: true),
+                      ),
+                      if (flutterActive) ...[
+                        item(
+                          'Flutter Hot Reload',
+                          ide.runner.isFlutterRun && ide.runner.acceptsInput ? ide.flutterHotReload : null,
+                          const SingleActivator(LogicalKeyboardKey.backslash, control: ctrl),
+                        ),
+                        item(
+                          'Flutter Hot Restart',
+                          ide.runner.isFlutterRun && ide.runner.acceptsInput ? ide.flutterHotRestart : null,
+                          const SingleActivator(LogicalKeyboardKey.backslash, control: ctrl, shift: true),
+                        ),
+                      ],
                       item('Stop', ide.runner.busy ? ide.stopRun : null, const SingleActivator(LogicalKeyboardKey.f5, shift: true)),
                       const Divider(height: 9),
                       item('Focus console input', () {
@@ -137,7 +173,7 @@ class TopBar extends ConsumerWidget {
                   SubmenuButton(
                     menuChildren: [
                       item('Keyboard shortcuts', a.shortcuts),
-                      item('About SimpleIDE', a.about),
+                      item('About Barbaric IDE', a.about),
                     ],
                     child: const Text('Help'),
                   ),
@@ -157,7 +193,13 @@ class TopBar extends ConsumerWidget {
                       )
                     : const SizedBox(),
               ),
-              if (hasWs) _RunControls(ide: ide, showDocName: showDocName, onConfigureRun: a.settings),
+              if (hasWs)
+                _RunControls(
+                  ide: ide,
+                  showDocName: showDocName,
+                  showDevicePicker: showDevicePicker,
+                  onConfigureRun: a.settings,
+                ),
               const SizedBox(width: 10),
             ],
           );
@@ -218,32 +260,63 @@ class _SearchBoxState extends State<_SearchBox> {
 }
 
 class _RunControls extends StatelessWidget {
-  const _RunControls({required this.ide, this.showDocName = true, required this.onConfigureRun});
+  const _RunControls({
+    required this.ide,
+    this.showDocName = true,
+    this.showDevicePicker = false,
+    required this.onConfigureRun,
+  });
+
   final IdeController ide;
   final bool showDocName;
+  final bool showDevicePicker;
   final VoidCallback onConfigureRun;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: ide.runner,
+      listenable: Listenable.merge([ide.runner, ide.flutter]),
       builder: (context, _) {
         final doc = ide.active;
         final busy = ide.runner.busy;
-        final runnable = doc != null &&
+        final flutterActive = ide.isExtensionActive(ExtensionId.flutter);
+        final hasCustomRun = ide.projectConfig.runCommand?.isNotEmpty ?? false;
+        final docRunnable = doc != null &&
             !doc.binary &&
             (doc.language.runnable || ide.settings.runOverrides.containsKey(p.extension(doc.path).toLowerCase()));
-        final canRun = doc != null && !doc.binary;
+        final runnable = hasCustomRun || flutterActive || docRunnable;
+        final canRun = hasCustomRun || flutterActive || (doc != null && !doc.binary);
+        final liveFlutter = busy && ide.runner.isFlutterRun && ide.runner.acceptsInput;
+
         return Row(
           children: [
             if (doc != null && showDocName) ...[
               LangBadge(path: doc.path),
               const SizedBox(width: 6),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 180),
+                constraints: const BoxConstraints(maxWidth: 160),
                 child: Text(doc.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Tk.ui.copyWith(color: Tk.textMuted)),
               ),
               const SizedBox(width: 10),
+            ],
+            if (showDevicePicker) ...[
+              _FlutterDevicePill(ide: ide),
+              const SizedBox(width: 6),
+            ],
+            if (liveFlutter) ...[
+              IconBtn(
+                icon: Icons.bolt_rounded,
+                tooltip: 'Hot Reload (Ctrl+\\)',
+                color: Tk.accent,
+                onPressed: ide.flutterHotReload,
+              ),
+              IconBtn(
+                icon: Icons.restart_alt_rounded,
+                tooltip: 'Hot Restart (Ctrl+Shift+\\)',
+                color: Tk.success,
+                onPressed: ide.flutterHotRestart,
+              ),
+              const SizedBox(width: 4),
             ],
             if (busy) ...[
               _StopButton(onPressed: ide.stopRun),
@@ -261,6 +334,85 @@ class _RunControls extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _FlutterDevicePill extends StatelessWidget {
+  const _FlutterDevicePill({required this.ide});
+
+  final IdeController ide;
+
+  static const _manageKey = '__manage_flutter_devices__';
+
+  @override
+  Widget build(BuildContext context) {
+    final dev = ide.flutter.selectedDevice;
+    final label = ide.flutter.loading && dev == null
+        ? 'Scanning…'
+        : (dev?.name ?? 'No device');
+    return PopupMenuButton<String>(
+      tooltip: 'Select Flutter target device',
+      color: Tk.raised,
+      surfaceTintColor: Colors.transparent,
+      padding: EdgeInsets.zero,
+      shape: const RoundedRectangleBorder(borderRadius: Tk.radiusLg, side: BorderSide(color: Tk.borderStrong)),
+      onSelected: (v) {
+        if (v == _manageKey) {
+          ide.selectSidebar(SidebarTab.flutter);
+        } else {
+          ide.flutter.selectDevice(v);
+        }
+      },
+      itemBuilder: (context) => [
+        for (final FlutterDevice d in ide.flutter.devices)
+          PopupMenuItem<String>(
+            value: d.id,
+            height: 30,
+            child: Row(
+              children: [
+                StatusDot(color: dev?.id == d.id ? Tk.flutterBlue : Tk.textFaint),
+                const SizedBox(width: 8),
+                Expanded(child: Text(d.name, style: Tk.ui.copyWith(color: Tk.textStrong))),
+                const SizedBox(width: 8),
+                Text(d.id, style: Tk.code.copyWith(fontSize: 11, color: Tk.textFaint)),
+              ],
+            ),
+          ),
+        if (ide.flutter.devices.isNotEmpty) const PopupMenuDivider(height: 8),
+        PopupMenuItem<String>(
+          value: _manageKey,
+          height: 30,
+          child: Text('Manage devices & emulators…', style: Tk.uiSmall.copyWith(color: Tk.flutterBlue)),
+        ),
+      ],
+      child: Container(
+        height: 26,
+        constraints: const BoxConstraints(maxWidth: 165),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: Tk.sidebar,
+          borderRadius: Tk.radius,
+          border: Border.all(color: Tk.borderStrong),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.devices_rounded, size: 13, color: Tk.flutterBlue),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Tk.uiSmall.copyWith(color: Tk.text),
+              ),
+            ),
+            const SizedBox(width: 2),
+            const Icon(Icons.arrow_drop_down_rounded, size: 16, color: Tk.textMuted),
+          ],
+        ),
+      ),
     );
   }
 }

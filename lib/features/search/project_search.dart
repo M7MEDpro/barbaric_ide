@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
@@ -34,17 +35,12 @@ class FileSearchGroup {
   final List<SearchMatch> matches;
 }
 
-/**
- * Scans [files] in the workspace for [query], skipping binary or oversized
- * files (> 1 MB). Stops after [maxMatches] total hits to keep searches fast.
- */
-Future<List<FileSearchGroup>> searchInProject(
+List<FileSearchGroup> _searchSync(
   List<String> files,
-  String query, {
-  bool caseSensitive = false,
-  int maxMatches = 500,
-}) async {
-  if (query.isEmpty) return const [];
+  String query,
+  bool caseSensitive,
+  int maxMatches,
+) {
   final needle = caseSensitive ? query : query.toLowerCase();
   final groups = <FileSearchGroup>[];
   var total = 0;
@@ -54,9 +50,9 @@ Future<List<FileSearchGroup>> searchInProject(
     final file = File(path);
     if (!file.existsSync()) continue;
     try {
-      final stat = await file.stat();
+      final stat = file.statSync();
       if (stat.size > 1024 * 1024) continue;
-      final bytes = await file.readAsBytes();
+      final bytes = file.readAsBytesSync();
       final probeLen = bytes.length < 1024 ? bytes.length : 1024;
       var binary = false;
       for (var i = 0; i < probeLen; i++) {
@@ -101,6 +97,21 @@ Future<List<FileSearchGroup>> searchInProject(
     }
   }
   return groups;
+}
+
+/**
+ * Scans [files] in a background isolate for [query], skipping binary or
+ * oversized files (> 1 MB) so the UI thread stays responsive.
+ */
+Future<List<FileSearchGroup>> searchInProject(
+  List<String> files,
+  String query, {
+  bool caseSensitive = false,
+  int maxMatches = 500,
+}) async {
+  if (query.isEmpty || files.isEmpty) return const [];
+  final list = List<String>.of(files, growable: false);
+  return Isolate.run(() => _searchSync(list, query, caseSensitive, maxMatches));
 }
 
 /**

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:simple_ide/app/ide_controller.dart';
+import 'package:simple_ide/features/editor/symbol_outline.dart';
 import 'package:simple_ide/shared/tokens.dart';
 import 'package:simple_ide/shared/widgets.dart';
 
@@ -52,9 +53,14 @@ int? fuzzyScore(String query, String text) {
 }
 
 /**
- * Quick open (files) and command palette (prefix with `>`).
+ * Quick open (files), Go to Symbol (`@`), and command palette (`>`).
  */
-Future<void> showPalette(BuildContext context, {required List<PaletteCommand> commands, bool commandMode = false}) {
+Future<void> showPalette(
+  BuildContext context, {
+  required List<PaletteCommand> commands,
+  bool commandMode = false,
+  bool symbolMode = false,
+}) {
   return showGeneralDialog(
     context: context,
     barrierDismissible: true,
@@ -62,17 +68,28 @@ Future<void> showPalette(BuildContext context, {required List<PaletteCommand> co
     barrierColor: Colors.black26,
     transitionDuration: const Duration(milliseconds: 90),
     pageBuilder: (ctx, _, _) => Consumer(
-      builder: (_, ref, _) => _Palette(ide: ref.read(ideProvider), commands: commands, commandMode: commandMode),
+      builder: (_, ref, _) => _Palette(
+        ide: ref.read(ideProvider),
+        commands: commands,
+        commandMode: commandMode,
+        symbolMode: symbolMode,
+      ),
     ),
     transitionBuilder: (ctx, a, _, child) => FadeTransition(opacity: a, child: child),
   );
 }
 
 class _Palette extends StatefulWidget {
-  const _Palette({required this.ide, required this.commands, required this.commandMode});
+  const _Palette({
+    required this.ide,
+    required this.commands,
+    required this.commandMode,
+    required this.symbolMode,
+  });
   final IdeController ide;
   final List<PaletteCommand> commands;
   final bool commandMode;
+  final bool symbolMode;
 
   @override
   State<_Palette> createState() => _PaletteState();
@@ -88,11 +105,30 @@ class _Item {
 }
 
 class _PaletteState extends State<_Palette> {
-  late final TextEditingController _q = TextEditingController(text: widget.commandMode ? '> ' : '');
+  late final TextEditingController _q = TextEditingController(
+    text: widget.symbolMode ? '@ ' : (widget.commandMode ? '> ' : ''),
+  );
   final _scroll = ScrollController();
-  late final List<String> _files = widget.ide.workspace?.allFiles() ?? const [];
+  late final List<({String full, String rel, String name, String dir})> _indexedFiles = _buildFileIndex();
+  late final Set<String> _openPaths = {
+    for (final d in widget.ide.docs) p.normalize(d.path).toLowerCase(),
+  };
   List<_Item> _items = [];
   int _sel = 0;
+
+  List<({String full, String rel, String name, String dir})> _buildFileIndex() {
+    final files = widget.ide.workspace?.allFiles() ?? const [];
+    final root = widget.ide.workspace?.root;
+    return [
+      for (final f in files)
+        (
+          full: f,
+          rel: root == null ? f : p.relative(f, from: root),
+          name: p.basename(f),
+          dir: root == null ? p.dirname(f) : p.relative(p.dirname(f), from: root),
+        ),
+    ];
+  }
 
   @override
   void initState() {
@@ -124,6 +160,32 @@ class _PaletteState extends State<_Palette> {
         for (final (_, c) in scored)
           _Item(title: c.label, detail: c.group, shortcut: c.shortcut, onRun: c.run),
       ];
+    } else if (raw.startsWith('@')) {
+      final q = raw.substring(1).trim();
+      final doc = ide.active;
+      if (doc == null || doc.binary) {
+        items = [_Item(title: 'Open a source file to list symbols', onRun: () {})];
+      } else {
+        final syms = extractSymbols(doc.controller.text, doc.language.id);
+        final scored = <(int, CodeSymbol)>[];
+        for (final sym in syms) {
+          final s = fuzzyScore(q, sym.name);
+          if (s != null) scored.add((s, sym));
+        }
+        if (q.isNotEmpty) scored.sort((a, b) => b.$1.compareTo(a.$1));
+        items = [
+          for (final (_, sym) in scored)
+            _Item(
+              title: sym.name,
+              detail: '${sym.tag} · ${doc.name}',
+              shortcut: 'Ln ${sym.line}',
+              onRun: () {
+                ide.revealLine(doc, sym.line, 1);
+                ide.focusEditorRequest.value++;
+              },
+            ),
+        ];
+      }
     } else if (raw.startsWith(':')) {
       final n = int.tryParse(raw.substring(1).trim());
       final doc = ide.active;
@@ -141,27 +203,24 @@ class _PaletteState extends State<_Palette> {
           _Item(title: doc == null ? 'Open a file first' : 'Type a line number', onRun: () {}),
       ];
     } else {
-      final root = ide.workspace?.root;
       final q = raw.trim();
-      final scored = <(int, String)>[];
-      for (final f in _files) {
-        final rel = root == null ? f : p.relative(f, from: root);
-        var s = fuzzyScore(q, rel);
+      final scored = <(int, ({String full, String rel, String name, String dir}))>[];
+      for (final entry in _indexedFiles) {
+        var s = fuzzyScore(q, entry.rel);
         if (s == null) continue;
-        final nameScore = fuzzyScore(q, p.basename(f));
+        final nameScore = fuzzyScore(q, entry.name);
         if (nameScore != null) s += nameScore + 10;
-        // Recently open files float up when the query is empty.
-        if (ide.docs.any((d) => p.equals(d.path, f))) s += q.isEmpty ? 1000 : 4;
-        scored.add((s, f));
+        if (_openPaths.contains(p.normalize(entry.full).toLowerCase())) s += q.isEmpty ? 1000 : 4;
+        scored.add((s, entry));
       }
       scored.sort((a, b) => b.$1.compareTo(a.$1));
       items = [
-        for (final (_, f) in scored.take(200))
+        for (final (_, entry) in scored.take(200))
           _Item(
-            title: p.basename(f),
-            detail: root == null ? p.dirname(f) : p.relative(p.dirname(f), from: root),
-            path: f,
-            onRun: () => ide.openFile(f),
+            title: entry.name,
+            detail: entry.dir,
+            path: entry.full,
+            onRun: () => ide.openFile(entry.full),
           ),
       ];
     }
@@ -223,8 +282,14 @@ class _PaletteState extends State<_Palette> {
                       autofocus: true,
                       style: Tk.ui.copyWith(fontSize: 14, color: Tk.textStrong),
                       decoration: InputDecoration(
-                        hintText: 'Search files by name. Type > for commands, : for a line number',
-                        prefixIcon: Icon(cmd ? Icons.chevron_right_rounded : Icons.search_rounded, size: 18, color: Tk.textMuted),
+                        hintText: 'Search files by name. Type > for commands, @ for symbols, : for line',
+                        prefixIcon: Icon(
+                          cmd
+                              ? Icons.chevron_right_rounded
+                              : (_q.text.startsWith('@') ? Icons.alternate_email_rounded : Icons.search_rounded),
+                          size: 18,
+                          color: Tk.textMuted,
+                        ),
                         prefixIconConstraints: const BoxConstraints(minWidth: 34),
                       ),
                     ),

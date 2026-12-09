@@ -111,10 +111,16 @@ class DiagnosticGutter extends StatelessWidget {
 }
 
 class _GutterPainter extends CustomPainter {
-  _GutterPainter(this.notifier, this.problems, this.stale) : super(repaint: notifier);
+  _GutterPainter(this.notifier, this.problems, this.stale)
+      : _snapshot = List.of(problems()),
+        _lastStale = stale(),
+        super(repaint: notifier);
+
   final CodeIndicatorValueNotifier notifier;
   final List<Diagnostic> Function() problems;
   final bool Function() stale;
+  final List<Diagnostic> _snapshot;
+  final bool _lastStale;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -147,7 +153,9 @@ class _GutterPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GutterPainter old) =>
-      !identical(old.notifier, notifier) || old.problems() != problems() || old.stale() != stale();
+      !identical(old.notifier, notifier) ||
+      old._lastStale != stale() ||
+      !const ListEquality<Diagnostic>().equals(old._snapshot, problems());
 }
 
 /**

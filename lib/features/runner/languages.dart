@@ -20,7 +20,7 @@ import 'package:re_highlight/languages/yaml.dart';
 import 'package:re_highlight/re_highlight.dart';
 
 /**
- * Everything SimpleIDE knows about a language: how to colour it, how to
+ * Everything Barbaric IDE knows about a language: how to colour it, how to
  * comment it, and which ready-made host tool runs it.
  */
 class Language {

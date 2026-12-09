@@ -25,6 +25,7 @@ class _SearchPanelState extends ConsumerState<SearchPanel> {
   bool _caseSensitive = false;
   bool _showReplace = false;
   bool _searching = false;
+  int _searchGen = 0;
   List<FileSearchGroup> _groups = const [];
   final Set<String> _collapsed = {};
 
@@ -45,6 +46,7 @@ class _SearchPanelState extends ConsumerState<SearchPanel> {
     final ide = ref.read(ideProvider);
     final ws = ide.workspace;
     final q = _query.text;
+    final gen = ++_searchGen;
     if (ws == null || q.isEmpty) {
       if (mounted) {
         setState(() {
@@ -57,7 +59,7 @@ class _SearchPanelState extends ConsumerState<SearchPanel> {
     setState(() => _searching = true);
     final files = ws.allFiles(limit: 2000);
     final res = await searchInProject(files, q, caseSensitive: _caseSensitive);
-    if (!mounted || _query.text != q) return;
+    if (!mounted || gen != _searchGen) return;
     setState(() {
       _groups = res;
       _searching = false;
@@ -156,38 +158,27 @@ class _SearchPanelState extends ConsumerState<SearchPanel> {
   }
 
   Widget _buildHeader(int totalHits) {
-    return Container(
-      height: 36,
-      padding: const EdgeInsets.only(left: 14, right: 6),
-      child: Row(
-        children: [
-          const Text(
-            'SEARCH',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.9, color: Tk.textMuted),
-          ),
-          if (totalHits > 0) ...[
-            const SizedBox(width: 8),
-            Text('$totalHits', style: Tk.uiSmall.copyWith(color: Tk.textFaint)),
-          ],
-          const Spacer(),
-          IconBtn(
-            icon: _showReplace ? Icons.unfold_less_rounded : Icons.find_replace_rounded,
-            tooltip: _showReplace ? 'Hide replace' : 'Show replace',
-            onPressed: () => setState(() => _showReplace = !_showReplace),
-          ),
-          IconBtn(
-            icon: Icons.refresh_rounded,
-            tooltip: 'Refresh search',
-            onPressed: _runSearch,
-          ),
-        ],
-      ),
+    return PanelHeader(
+      title: 'Search',
+      count: totalHits,
+      actions: [
+        IconBtn(
+          icon: _showReplace ? Icons.unfold_less_rounded : Icons.find_replace_rounded,
+          tooltip: _showReplace ? 'Hide replace' : 'Show replace',
+          onPressed: () => setState(() => _showReplace = !_showReplace),
+        ),
+        IconBtn(
+          icon: Icons.refresh_rounded,
+          tooltip: 'Refresh search',
+          onPressed: _runSearch,
+        ),
+      ],
     );
   }
 
   Widget _buildInputs() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
       child: Column(
         children: [
           Row(

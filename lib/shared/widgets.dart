@@ -4,5 +4,6 @@ export 'package:simple_ide/shared/widgets/context_menu.dart';
 export 'package:simple_ide/shared/widgets/frame_safe_builder.dart';
 export 'package:simple_ide/shared/widgets/icon_btn.dart';
 export 'package:simple_ide/shared/widgets/lang_badge.dart';
+export 'package:simple_ide/shared/widgets/panel_header.dart';
 export 'package:simple_ide/shared/widgets/splitter.dart';
 export 'package:simple_ide/shared/widgets/status_dot.dart';

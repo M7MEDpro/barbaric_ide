@@ -12,7 +12,7 @@ enum RunStatus { idle, building, running, succeeded, failed, stopped }
 
 /**
  * Drives the host's ready-made compilers and interpreters as OS processes.
- * SimpleIDE contains no compiler logic of its own: it expands a command
+ * Barbaric IDE contains no compiler logic of its own: it expands a command
  * template, spawns the tool, and routes stdout/stderr/stdin through the
  * console.
  */
@@ -24,8 +24,10 @@ class Runner extends ChangeNotifier {
   RunStatus status = RunStatus.idle;
   String? target; // what is running, for the status bar
   int? exitCode;
+  bool isFlutterRun = false;
   DateTime? _startedAt;
-  Duration elapsed = Duration.zero;
+  final ValueNotifier<Duration> elapsedNotifier = ValueNotifier(Duration.zero);
+  Duration get elapsed => elapsedNotifier.value;
   Timer? _ticker;
   Process? _proc;
   bool _stopRequested = false;
@@ -34,7 +36,7 @@ class Runner extends ChangeNotifier {
   bool get busy => status == RunStatus.building || status == RunStatus.running;
   bool get acceptsInput => status == RunStatus.running && _proc != null;
 
-  static final _tempRoot = Directory(p.join(Directory.systemTemp.path, 'SimpleIDE'));
+  static final _tempRoot = Directory(p.join(Directory.systemTemp.path, 'BarbaricIDE'));
 
   /**
    * A tiny C file linked into C/C++ builds that switches stdout to
@@ -136,6 +138,7 @@ class Runner extends ChangeNotifier {
     Map<String, String> extraEnv = const {},
   }) async {
     await stop(silent: true);
+    isFlutterRun = false;
     final gen = ++_generation;
     final (buildCmd, runCmd) = commandsFor(file, overrides);
     final name = p.basename(file);
@@ -187,13 +190,19 @@ class Runner extends ChangeNotifier {
    * @param command the command line as typed by the user
    * @param cwd     working directory for the command
    */
-  Future<void> runShell(String command, String cwd, {Map<String, String> extraEnv = const {}}) async {
+  Future<void> runShell(
+    String command,
+    String cwd, {
+    Map<String, String> extraEnv = const {},
+    bool flutterRun = false,
+  }) async {
     await stop(silent: true);
     final gen = ++_generation;
     console.cwd = cwd;
     console.resetDiagnostics();
     target = command;
     exitCode = null;
+    isFlutterRun = flutterRun;
     _stopRequested = false;
     _beginClock();
     _set(RunStatus.running);
@@ -296,6 +305,20 @@ class Runner extends ChangeNotifier {
   }
 
   /**
+   * Sends a single raw control key (e.g. `r` for Hot Reload or `R` for
+   * Hot Restart) to an interactive process without echoing user input.
+   */
+  void sendRawKey(String key, {String? echoLabel}) {
+    final proc = _proc;
+    if (proc == null) return;
+    if (echoLabel != null) console.writeln(echoLabel, LineKind.system);
+    try {
+      proc.stdin.writeln(key);
+      unawaited(proc.stdin.flush());
+    } catch (_) {}
+  }
+
+  /**
    * Signals end-of-input to the running program (Ctrl+Z in a real console).
    */
   Future<void> sendEof() async {
@@ -328,6 +351,7 @@ class Runner extends ChangeNotifier {
     }
     console.endStreams();
     _stopClock();
+    isFlutterRun = false;
     status = RunStatus.stopped;
     if (!silent) console.writeln('Stopped after ${_fmt(elapsed)}', LineKind.system);
     notifyListeners();
@@ -335,6 +359,7 @@ class Runner extends ChangeNotifier {
 
   void _finish(int? code, {bool built = true, bool quiet = false}) {
     _stopClock();
+    isFlutterRun = false;
     exitCode = code;
     if (_stopRequested) return;
     final ok = code == 0;
@@ -365,17 +390,16 @@ class Runner extends ChangeNotifier {
 
   void _beginClock() {
     _startedAt = DateTime.now();
-    elapsed = Duration.zero;
+    elapsedNotifier.value = Duration.zero;
     _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      elapsed = DateTime.now().difference(_startedAt!);
-      notifyListeners();
+    _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      elapsedNotifier.value = DateTime.now().difference(_startedAt!);
     });
   }
 
   void _stopClock() {
     _ticker?.cancel();
-    if (_startedAt != null) elapsed = DateTime.now().difference(_startedAt!);
+    if (_startedAt != null) elapsedNotifier.value = DateTime.now().difference(_startedAt!);
   }
 
   static String _fmt(Duration d) {
@@ -396,6 +420,7 @@ class Runner extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _ticker?.cancel();
+    elapsedNotifier.dispose();
     _proc?.kill();
     super.dispose();
   }

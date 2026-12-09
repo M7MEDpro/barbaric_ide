@@ -84,7 +84,7 @@ class _GitPanelState extends ConsumerState<GitPanel> {
     await _refresh();
   }
 
-  Future<void> _commit() async {
+  Future<void> _commit({bool andPush = false}) async {
     final msg = _commitCtrl.text.trim();
     if (msg.isEmpty) {
       ref.read(ideProvider).notify('Enter a commit message first.', error: true);
@@ -92,8 +92,9 @@ class _GitPanelState extends ConsumerState<GitPanel> {
     }
     await _runAction((root) async {
       final r = await GitService.commit(root, msg);
-      if (r.ok && mounted) _commitCtrl.clear();
-      return r;
+      if (!r.ok) return r;
+      if (mounted) _commitCtrl.clear();
+      return andPush ? GitService.push(root) : r;
     });
   }
 
@@ -135,39 +136,31 @@ class _GitPanelState extends ConsumerState<GitPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 34,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 14, right: 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text('Source Control', style: Tk.ui.copyWith(fontWeight: FontWeight.w600, color: Tk.textStrong)),
-                  ),
-                  if (webUrl != null)
-                    IconBtn(
-                      icon: Icons.open_in_new_rounded,
-                      tooltip: 'Open on GitHub',
-                      onPressed: () => _openInBrowser(webUrl),
-                    ),
-                  if (st?.isRepo == true) ...[
-                    IconBtn(
-                      icon: Icons.south_rounded,
-                      tooltip: 'Pull',
-                      onPressed: _busy ? null : () => _runAction(GitService.pull),
-                    ),
-                    IconBtn(
-                      icon: Icons.north_rounded,
-                      tooltip: 'Push',
-                      onPressed: _busy ? null : () => _runAction(GitService.push),
-                    ),
-                  ],
-                  IconBtn(icon: Icons.refresh_rounded, tooltip: 'Refresh', onPressed: _busy ? null : _refresh),
-                ],
-              ),
-            ),
+          PanelHeader(
+            title: 'Source Control',
+            count: st?.changes.length,
+            actions: [
+              if (webUrl != null)
+                IconBtn(
+                  icon: Icons.open_in_new_rounded,
+                  tooltip: 'Open on GitHub',
+                  onPressed: () => _openInBrowser(webUrl),
+                ),
+              if (st?.isRepo == true) ...[
+                IconBtn(
+                  icon: Icons.south_rounded,
+                  tooltip: 'Pull',
+                  onPressed: _busy ? null : () => _runAction(GitService.pull),
+                ),
+                IconBtn(
+                  icon: Icons.north_rounded,
+                  tooltip: 'Push',
+                  onPressed: _busy ? null : () => _runAction(GitService.push),
+                ),
+              ],
+              IconBtn(icon: Icons.refresh_rounded, tooltip: 'Refresh', onPressed: _busy ? null : _refresh),
+            ],
           ),
-          const Divider(height: 1, color: Tk.border),
           Expanded(child: _body(st)),
         ],
       ),
@@ -254,9 +247,16 @@ class _GitPanelState extends ConsumerState<GitPanel> {
                   Expanded(
                     child: PrimaryButton(
                       label: _busy ? 'Working…' : 'Commit',
-                      onPressed: _busy || changes.isEmpty ? null : _commit,
+                      onPressed: _busy || changes.isEmpty ? null : () => _commit(),
                     ),
                   ),
+                  if (st.remoteUrl != null) ...[
+                    const SizedBox(width: 6),
+                    GhostButton(
+                      label: 'Commit & Push',
+                      onPressed: _busy || changes.isEmpty ? null : () => _commit(andPush: true),
+                    ),
+                  ],
                 ],
               ),
             ],
@@ -269,7 +269,7 @@ class _GitPanelState extends ConsumerState<GitPanel> {
             children: [
               Expanded(
                 child: Text(
-                  changes.isEmpty ? 'Working tree clean' : 'Changes (${changes.length})',
+                  changes.isEmpty ? 'Changes' : 'Changes (${changes.length})',
                   style: Tk.uiSmall.copyWith(color: Tk.textMuted, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -283,21 +283,32 @@ class _GitPanelState extends ConsumerState<GitPanel> {
           ),
         ),
         Expanded(
-          child: ListView.builder(
-            itemExtent: 24,
-            itemCount: changes.length,
-            itemBuilder: (context, i) => _ChangeRow(
-              change: changes[i],
-              onOpen: () => ref.read(ideProvider).openFile(changes[i].path),
-              onToggleStage: _busy
-                  ? null
-                  : () => _runAction(
-                        (root) => changes[i].staged
-                            ? GitService.unstage(root, changes[i].path)
-                            : GitService.stage(root, changes[i].path),
-                      ),
-            ),
-          ),
+          child: changes.isEmpty
+              ? Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.check_circle_outline_rounded, size: 15, color: Tk.success),
+                      const SizedBox(width: 6),
+                      Text('Working tree clean', style: Tk.uiSmall.copyWith(color: Tk.textMuted)),
+                    ],
+                  ),
+                )
+              : ListView.builder(
+                  itemExtent: 24,
+                  itemCount: changes.length,
+                  itemBuilder: (context, i) => _ChangeRow(
+                    change: changes[i],
+                    onOpen: () => ref.read(ideProvider).openFile(changes[i].path),
+                    onToggleStage: _busy
+                        ? null
+                        : () => _runAction(
+                              (root) => changes[i].staged
+                                  ? GitService.unstage(root, changes[i].path)
+                                  : GitService.stage(root, changes[i].path),
+                            ),
+                  ),
+                ),
         ),
       ],
     );

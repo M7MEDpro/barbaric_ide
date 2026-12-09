@@ -6,7 +6,7 @@ import 'package:simple_ide/shared/tokens.dart';
 import 'package:simple_ide/shared/widgets.dart';
 
 /**
- * Opens the per-project Run & Build configuration dialog (`.simple_ide.json`).
+ * Opens the per-project Run & Build configuration dialog (`.barbaric_ide.json`).
  */
 Future<void> showProjectConfigDialog(BuildContext context, IdeController ide) async {
   final ws = ide.workspace;
@@ -21,7 +21,7 @@ Future<void> showProjectConfigDialog(BuildContext context, IdeController ide) as
   );
   if (updated == null) return;
   await ide.saveProjectConfig(updated);
-  ide.notify(updated.isEmpty ? 'Cleared .simple_ide.json' : 'Saved .simple_ide.json');
+  ide.notify(updated.isEmpty ? 'Cleared .barbaric_ide.json' : 'Saved .barbaric_ide.json');
 }
 
 class _ProjectConfigDialog extends StatefulWidget {
@@ -96,7 +96,7 @@ class _ProjectConfigDialogState extends State<_ProjectConfigDialog> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Saved in .simple_ide.json at the project root. Leave fields blank to use defaults.',
+                      'Saved in .barbaric_ide.json at the project root. Leave fields blank to use defaults.',
                       style: Tk.uiSmall.copyWith(color: Tk.textMuted),
                     ),
                     const SizedBox(height: 16),

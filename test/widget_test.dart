@@ -15,7 +15,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final ide = IdeController(Settings());
-    await tester.pumpWidget(SimpleIdeApp(controller: ide));
+    await tester.pumpWidget(BarbaricIdeApp(controller: ide));
     expect(find.text('Toolchains'), findsOneWidget);
     expect(find.text('Edit PATH…'), findsOneWidget);
     expect(find.text('New Project…'), findsOneWidget);
@@ -32,7 +32,7 @@ void main() {
     final tmp = Directory.systemTemp.createTempSync('sid_ui');
     final file = File(p.join(tmp.path, 'main.c'))..writeAsStringSync('int main(void) { return 0; }\n');
     final ide = IdeController(Settings()..autoSave = false);
-    await tester.pumpWidget(SimpleIdeApp(controller: ide));
+    await tester.pumpWidget(BarbaricIdeApp(controller: ide));
     await tester.runAsync(() async {
       await ide.openFolder(tmp.path);
       await ide.openFile(file.path);
@@ -60,7 +60,7 @@ void main() {
     final tmp = Directory.systemTemp.createTempSync('sid_diag');
     final file = File(p.join(tmp.path, 'broken.c'))..writeAsStringSync('int main(void) {\n  int x = 0\n  return x;\n}\n');
     final ide = IdeController(Settings()..autoSave = false);
-    await tester.pumpWidget(SimpleIdeApp(controller: ide));
+    await tester.pumpWidget(BarbaricIdeApp(controller: ide));
     await tester.runAsync(() async {
       await ide.openFolder(tmp.path);
       await ide.openFile(file.path);
@@ -91,7 +91,7 @@ void main() {
     addTearDown(tester.view.reset);
     final tmp = Directory.systemTemp.createTempSync('sid_newproj');
     final ide = IdeController(Settings()..autoSave = false);
-    await tester.pumpWidget(SimpleIdeApp(controller: ide));
+    await tester.pumpWidget(BarbaricIdeApp(controller: ide));
     await tester.tap(find.text('New Project…'));
     await tester.pumpAndSettle();
 
@@ -136,7 +136,7 @@ void main() {
       ..createSync(recursive: true)
       ..writeAsStringSync('int main(void) {\n  return 0;\n}\n');
     final ide = IdeController(Settings()..autoSave = false);
-    await tester.pumpWidget(SimpleIdeApp(controller: ide));
+    await tester.pumpWidget(BarbaricIdeApp(controller: ide));
     await tester.runAsync(() async {
       await ide.openFolder(tmp.path);
       await ide.openFile(file.path);
@@ -172,7 +172,7 @@ void main() {
     addTearDown(tester.view.reset);
     final tmp = Directory.systemTemp.createTempSync('sid_git');
     final ide = IdeController(Settings()..autoSave = false);
-    await tester.pumpWidget(SimpleIdeApp(controller: ide));
+    await tester.pumpWidget(BarbaricIdeApp(controller: ide));
     await tester.runAsync(() => ide.openFolder(tmp.path));
     await tester.pump(const Duration(milliseconds: 50));
 
@@ -201,7 +201,7 @@ void main() {
     final tmp = Directory.systemTemp.createTempSync('sid_cppnew');
     final mainCpp = File(p.join(tmp.path, 'main.cpp'))..writeAsStringSync('int main() { return 0; }\n');
     final ide = IdeController(Settings()..autoSave = false);
-    await tester.pumpWidget(SimpleIdeApp(controller: ide));
+    await tester.pumpWidget(BarbaricIdeApp(controller: ide));
     await tester.runAsync(() async {
       await ide.openFolder(tmp.path);
       await ide.openFile(mainCpp.path);
@@ -234,6 +234,45 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     try {
       tmp.deleteSync(recursive: true);
+    } catch (_) {}
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('adaptive extensions enable Flutter & Devices only on Flutter projects', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final flutterDir = Directory.systemTemp.createTempSync('sid_flutter_ext');
+    File(p.join(flutterDir.path, 'pubspec.yaml')).writeAsStringSync(
+      'name: demo_app\ndependencies:\n  flutter:\n    sdk: flutter\n',
+    );
+    final cppDir = Directory.systemTemp.createTempSync('sid_cpp_ext');
+    File(p.join(cppDir.path, 'CMakeLists.txt')).writeAsStringSync('cmake_minimum_required(VERSION 3.16)\n');
+
+    final ide = IdeController(Settings()..autoSave = false);
+    await tester.pumpWidget(BarbaricIdeApp(controller: ide));
+
+    await tester.runAsync(() => ide.openFolder(flutterDir.path));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byTooltip('Flutter & Devices (Ctrl+Shift+D)'), findsOneWidget);
+
+    ide.selectSidebar(SidebarTab.extensions);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Flutter & Emulator Manager'), findsOneWidget);
+    expect(find.text('ACTIVE FOR THIS PROJECT'), findsOneWidget);
+
+    await tester.runAsync(() => ide.openFolder(cppDir.path));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byTooltip('Flutter & Devices (Ctrl+Shift+D)'), findsNothing);
+
+    await tester.runAsync(() => ide.closeFolder());
+    ide.workspace?.dispose();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 25));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    try {
+      flutterDir.deleteSync(recursive: true);
+      cppDir.deleteSync(recursive: true);
     } catch (_) {}
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

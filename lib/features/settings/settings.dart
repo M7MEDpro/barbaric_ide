@@ -21,6 +21,7 @@ class Settings {
     List<String>? recentFolders,
     Map<String, String>? runOverrides,
     List<String>? extraPath,
+    List<String>? disabledExtensions,
     this.lastFolder,
     List<String>? lastOpenFiles,
     this.lastActiveFile,
@@ -28,6 +29,7 @@ class Settings {
   })  : recentFolders = recentFolders ?? [],
         runOverrides = runOverrides ?? {},
         extraPath = extraPath ?? [],
+        disabledExtensions = disabledExtensions ?? [],
         lastOpenFiles = lastOpenFiles ?? [];
 
   double fontSize;
@@ -51,6 +53,7 @@ class Settings {
    * Extra directories prepended to PATH when probing or running tools.
    */
   final List<String> extraPath;
+  final List<String> disabledExtensions;
 
   String? lastFolder;
   List<String> lastOpenFiles;
@@ -61,12 +64,19 @@ class Settings {
     final base = Platform.environment['APPDATA'] ??
         Platform.environment['HOME'] ??
         Directory.systemTemp.path;
+    return File(p.join(base, 'BarbaricIDE', 'settings.json'));
+  }
+
+  static File get _legacyFile {
+    final base = Platform.environment['APPDATA'] ??
+        Platform.environment['HOME'] ??
+        Directory.systemTemp.path;
     return File(p.join(base, 'SimpleIDE', 'settings.json'));
   }
 
   static Settings load() {
     try {
-      final f = _file;
+      final f = _file.existsSync() ? _file : _legacyFile;
       if (!f.existsSync()) return Settings();
       final j = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
       return Settings(
@@ -83,6 +93,7 @@ class Settings {
         recentFolders: (j['recentFolders'] as List?)?.cast<String>(),
         runOverrides: (j['runOverrides'] as Map?)?.cast<String, String>(),
         extraPath: (j['extraPath'] as List?)?.cast<String>(),
+        disabledExtensions: (j['disabledExtensions'] as List?)?.cast<String>(),
         lastFolder: j['lastFolder'] as String?,
         lastOpenFiles: (j['lastOpenFiles'] as List?)?.cast<String>(),
         lastActiveFile: j['lastActiveFile'] as String?,
@@ -112,6 +123,7 @@ class Settings {
         'recentFolders': recentFolders,
         'runOverrides': runOverrides,
         'extraPath': extraPath,
+        'disabledExtensions': disabledExtensions,
         'lastFolder': lastFolder,
         'lastOpenFiles': lastOpenFiles,
         'lastActiveFile': lastActiveFile,

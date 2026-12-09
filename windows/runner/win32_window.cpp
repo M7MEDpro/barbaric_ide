@@ -283,13 +283,13 @@ void Win32Window::OnDestroy() {
 }
 
 void Win32Window::UpdateTheme(HWND const window) {
-  // SimpleIDE is a dark-only UI, so the native title bar always matches it.
+  // Barbaric IDE is a dark-only UI, so the native title bar always matches it.
   BOOL enable_dark_mode = TRUE;
   DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
                         &enable_dark_mode, sizeof(enable_dark_mode));
-  // Windows 11: paint the caption with the app's chrome colour (#121418).
+  // Windows 11: paint the caption with the app's chrome colour (#0F1117).
   // Older systems ignore this attribute.
   const DWORD kCaptionColor = 35;  // DWMWA_CAPTION_COLOR
-  COLORREF caption = RGB(0x12, 0x14, 0x18);
+  COLORREF caption = RGB(0x0F, 0x11, 0x17);
   DwmSetWindowAttribute(window, kCaptionColor, &caption, sizeof(caption));
 }

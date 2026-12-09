@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.simpleide" "\0"
-            VALUE "FileDescription", "SimpleIDE" "\0"
+            VALUE "CompanyName", "com.barbaricide" "\0"
+            VALUE "FileDescription", "Barbaric IDE" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "simple_ide" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.simpleide. All rights reserved." "\0"
-            VALUE "OriginalFilename", "simple_ide.exe" "\0"
-            VALUE "ProductName", "SimpleIDE" "\0"
+            VALUE "InternalName", "barbaric_ide" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Barbaric IDE. All rights reserved." "\0"
+            VALUE "OriginalFilename", "barbaric_ide.exe" "\0"
+            VALUE "ProductName", "Barbaric IDE" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

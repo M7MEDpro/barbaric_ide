@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 /**
- * Per-project run and build configuration persisted in `.simple_ide.json`
+ * Per-project run and build configuration persisted in `.barbaric_ide.json`
  * at the workspace root.
  */
 class ProjectRunConfig {
@@ -15,7 +15,8 @@ class ProjectRunConfig {
     this.env = const {},
   });
 
-  static const String fileName = '.simple_ide.json';
+  static const String fileName = '.barbaric_ide.json';
+  static const String legacyFileName = '.simple_ide.json';
 
   final String? runCommand;
   final String? buildCommand;
@@ -35,7 +36,8 @@ class ProjectRunConfig {
   }
 
   static ProjectRunConfig load(String root) {
-    final file = File(p.join(root, fileName));
+    final primary = File(p.join(root, fileName));
+    final file = primary.existsSync() ? primary : File(p.join(root, legacyFileName));
     if (!file.existsSync()) return const ProjectRunConfig();
     try {
       final raw = jsonDecode(file.readAsStringSync());

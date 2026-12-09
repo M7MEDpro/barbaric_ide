@@ -15,21 +15,26 @@ enum SaveState { saved, dirty, saving, failed }
  * (scroll offsets) that should survive switching tabs.
  */
 class EditorDocument extends ChangeNotifier {
-  EditorDocument._(this.path, String text, this.lineEnding, {this.binary = false, this.readOnly = false})
-      : _savedText = text {
+  EditorDocument._(
+    this.path,
+    String text,
+    this.lineEnding, {
+    required this.byteLength,
+    this.binary = false,
+    this.readOnly = false,
+  }) : _savedText = text {
     controller = CodeLineEditingController(
       codeLines: CodeLines.fromText(text),
       spanBuilder: ({required context, required index, required codeLine, required textSpan, required style}) =>
           decorateLine?.call(index, codeLine.text, textSpan, style) ?? textSpan,
     );
     _lastLines = controller.codeLines;
+    _savedLines = controller.codeLines;
     controller.addListener(_onEdit);
   }
 
   /**
    * Optional hook that restyles one rendered line, e.g. to underline errors.
-   * Receives the 0-based line index, its text, the highlighted span and the
-   * base style.
    */
   TextSpan Function(int index, String text, TextSpan span, TextStyle style)? decorateLine;
 
@@ -45,6 +50,7 @@ class EditorDocument extends ChangeNotifier {
   }
 
   static const maxEditableBytes = 8 * 1024 * 1024;
+  static const maxHighlightBytes = 256 * 1024;
 
   /**
    * Reads a file from disk. Binary and oversized files open read-only.
@@ -58,16 +64,17 @@ class EditorDocument extends ChangeNotifier {
     final bytes = await file.readAsBytes();
     final probe = bytes.length > 8000 ? bytes.sublist(0, 8000) : bytes;
     if (probe.contains(0)) {
-      return EditorDocument._(path, '', '\n', binary: true, readOnly: true);
+      return EditorDocument._(path, '', '\n', byteLength: bytes.length, binary: true, readOnly: true);
     }
     var text = utf8.decode(bytes, allowMalformed: true);
-    if (text.startsWith('ï»¿')) text = text.substring(1);
+    if (text.startsWith('\uFEFF')) text = text.substring(1);
     final crlf = text.contains('\r\n');
     if (crlf) text = text.replaceAll('\r\n', '\n');
     return EditorDocument._(
       path,
       text,
       crlf ? '\r\n' : '\n',
+      byteLength: bytes.length,
       readOnly: bytes.length > maxEditableBytes,
     );
   }
@@ -75,8 +82,11 @@ class EditorDocument extends ChangeNotifier {
   String path;
   late final CodeLineEditingController controller;
   final String lineEnding;
+  final int byteLength;
   final bool binary;
   final bool readOnly;
+
+  bool get isLargeFile => byteLength > maxHighlightBytes;
 
   String _savedText;
   SaveState _state = SaveState.saved;
@@ -91,6 +101,7 @@ class EditorDocument extends ChangeNotifier {
   bool get isDirty => _dirty;
   bool _dirty = false;
   CodeLines? _lastLines;
+  CodeLines? _savedLines;
 
   /**
    * Fires when the text (not just the selection) changes.
@@ -104,9 +115,9 @@ class EditorDocument extends ChangeNotifier {
 
   void _onEdit() {
     final lines = controller.codeLines;
-    if (identical(lines, _lastLines)) return; // selection-only change
+    if (identical(lines, _lastLines)) return;
     _lastLines = lines;
-    _dirty = controller.text != _savedText;
+    _dirty = !identical(lines, _savedLines);
     onTextChanged?.call();
     final next = _dirty ? SaveState.dirty : SaveState.saved;
     if (_state == SaveState.saving) return;
@@ -125,15 +136,24 @@ class EditorDocument extends ChangeNotifier {
   Future<bool> save({bool force = false}) async {
     if (binary || readOnly) return true;
     final text = controller.text;
-    if (!force && text == _savedText) return true;
+    if (!force && text == _savedText) {
+      _savedLines = controller.codeLines;
+      if (_dirty || _state != SaveState.saved) {
+        _dirty = false;
+        _state = SaveState.saved;
+        notifyListeners();
+      }
+      return true;
+    }
     _state = SaveState.saving;
     notifyListeners();
     try {
       final out = lineEnding == '\n' ? text : text.replaceAll('\n', lineEnding);
       await File(path).writeAsString(out, flush: true);
       _savedText = text;
+      _savedLines = controller.codeLines;
       lastError = null;
-      _dirty = controller.text != _savedText;
+      _dirty = !identical(controller.codeLines, _savedLines);
       _state = _dirty ? SaveState.dirty : SaveState.saved;
       notifyListeners();
       onSaved?.call();
@@ -155,11 +175,13 @@ class EditorDocument extends ChangeNotifier {
     try {
       var text = await File(path).readAsString();
       text = text.replaceAll('\r\n', '\n');
-      if (text.startsWith('ï»¿')) text = text.substring(1);
+      if (text.startsWith('\uFEFF')) text = text.substring(1);
       if (text == _savedText) return;
       _savedText = text;
       final sel = controller.selection;
       controller.text = text;
+      _savedLines = controller.codeLines;
+      _lastLines = controller.codeLines;
       _dirty = false;
       final maxLine = controller.lineCount - 1;
       if (sel.extentIndex <= maxLine) {

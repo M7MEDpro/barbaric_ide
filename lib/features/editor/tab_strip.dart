@@ -158,7 +158,8 @@ class _TabState extends State<_Tab> {
           child: GestureDetector(
             onTap: widget.onTap,
             onSecondaryTapUp: (e) => widget.onMenu(e.globalPosition),
-            child: Container(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 100),
               constraints: const BoxConstraints(minWidth: 90, maxWidth: 240),
               padding: const EdgeInsets.only(left: 12, right: 6),
               decoration: BoxDecoration(
@@ -209,13 +210,9 @@ class _TabState extends State<_Tab> {
         width: 22,
         height: 22,
         child: Center(
-          child: Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: d.state == SaveState.failed ? Tk.error : Tk.accent,
-              shape: BoxShape.circle,
-            ),
+          child: StatusDot(
+            color: d.state == SaveState.failed ? Tk.error : Tk.accent,
+            size: 8,
           ),
         ),
       );

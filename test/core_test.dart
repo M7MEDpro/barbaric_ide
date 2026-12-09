@@ -13,8 +13,14 @@ import 'package:simple_ide/features/runner/languages.dart';
 import 'package:simple_ide/features/runner/runner.dart';
 import 'package:simple_ide/features/settings/settings.dart';
 import 'package:simple_ide/features/explorer/workspace.dart';
+import 'package:simple_ide/features/extensions/extension_registry.dart';
+import 'package:simple_ide/features/extensions/flutter_service.dart';
+import 'package:simple_ide/features/extensions/project_profile.dart';
 import 'package:simple_ide/features/diagnostics/diagnostic_layers.dart';
+import 'package:simple_ide/features/editor/code_formatter.dart';
 import 'package:simple_ide/features/editor/code_suggestions.dart';
+import 'package:simple_ide/features/editor/line_actions.dart';
+import 'package:simple_ide/features/editor/symbol_outline.dart';
 import 'package:simple_ide/features/project/new_file_dialog.dart';
 import 'package:simple_ide/features/project/new_project_dialog.dart';
 import 'package:simple_ide/features/project/project_config.dart';
@@ -434,5 +440,180 @@ void main() {
     expect(map[5], GitLineChange.added);
     expect(map[12], GitLineChange.modified);
     expect(map[16], GitLineChange.deleted);
+  });
+
+  test('ProjectProfile.detect identifies Flutter, Dart, C++, Python venv, and Node scripts', () {
+    final tmp = Directory.systemTemp.createTempSync('sid_profile');
+
+    final flDir = Directory(p.join(tmp.path, 'fl'))..createSync();
+    File(p.join(flDir.path, 'pubspec.yaml')).writeAsStringSync('name: fl\ndependencies:\n  flutter:\n    sdk: flutter\n');
+    final flProfile = ProjectProfile.detect(flDir.path);
+    expect(flProfile.primaryKind, ProjectKind.flutter);
+    expect(flProfile.isFlutter, isTrue);
+
+    final dartDir = Directory(p.join(tmp.path, 'dt'))..createSync();
+    File(p.join(dartDir.path, 'pubspec.yaml')).writeAsStringSync('name: dt\nenvironment:\n  sdk: ^3.0.0\n');
+    final dartProfile = ProjectProfile.detect(dartDir.path);
+    expect(dartProfile.primaryKind, ProjectKind.dart);
+    expect(dartProfile.isFlutter, isFalse);
+
+    final cppDir = Directory(p.join(tmp.path, 'cpp'))..createSync();
+    File(p.join(cppDir.path, 'CMakeLists.txt')).writeAsStringSync('cmake_minimum_required(VERSION 3.16)\n');
+    expect(ProjectProfile.detect(cppDir.path).primaryKind, ProjectKind.cpp);
+
+    final pyDir = Directory(p.join(tmp.path, 'py'))..createSync();
+    Directory(p.join(pyDir.path, '.venv', Platform.isWindows ? 'Scripts' : 'bin')).createSync(recursive: true);
+    File(p.join(pyDir.path, 'requirements.txt')).writeAsStringSync('pytest\n');
+    final pyProfile = ProjectProfile.detect(pyDir.path);
+    expect(pyProfile.primaryKind, ProjectKind.python);
+    expect(pyProfile.pythonVenvPath, isNotNull);
+
+    final nodeDir = Directory(p.join(tmp.path, 'js'))..createSync();
+    File(p.join(nodeDir.path, 'package.json')).writeAsStringSync('{"name":"js","scripts":{"dev":"node a.js"}}');
+    final nodeProfile = ProjectProfile.detect(nodeDir.path);
+    expect(nodeProfile.primaryKind, ProjectKind.node);
+    expect(nodeProfile.npmScripts['dev'], 'node a.js');
+
+    tmp.deleteSync(recursive: true);
+  });
+
+  test('builtInExtensions activates Flutter only on Flutter projects', () {
+    final flProfile = const ProjectProfile(primaryKind: ProjectKind.flutter, kinds: {ProjectKind.flutter});
+    final cppProfile = const ProjectProfile(primaryKind: ProjectKind.cpp, kinds: {ProjectKind.cpp});
+
+    final flutterExt = builtInExtensions.firstWhere((e) => e.id == ExtensionId.flutter);
+    final cppExt = builtInExtensions.firstWhere((e) => e.id == ExtensionId.cpp);
+
+    expect(flutterExt.matches(flProfile), isTrue);
+    expect(flutterExt.matches(cppProfile), isFalse);
+    expect(cppExt.matches(cppProfile), isTrue);
+  });
+
+  test('FlutterController parses devices JSON with banner noise and emulators list', () {
+    const devRaw = '''
+A new version of Flutter is available!
+[{"id":"emulator-5554","name":"sdk gphone64 x86 64","targetPlatform":"android-x64","emulator":true},
+ {"id":"windows","name":"Windows (desktop)","targetPlatform":"windows-x64","emulator":false}]
+''';
+    final devices = FlutterController.parseDevicesJson(devRaw);
+    expect(devices.length, 2);
+    expect(devices[0].id, 'emulator-5554');
+    expect(devices[0].isEmulator, isTrue);
+    expect(devices[0].category, FlutterDeviceCategory.mobile);
+    expect(devices[1].category, FlutterDeviceCategory.desktop);
+
+    const emuRaw = '''
+2 available emulators:
+
+Pixel_7_API_34 • Pixel 7 API 34 • Google • android
+Medium_Phone_API_35 • Medium Phone API 35 • Generic • android
+''';
+    final emulators = FlutterController.parseEmulatorsOutput(emuRaw);
+    expect(emulators.length, 2);
+    expect(emulators[0].id, 'Pixel_7_API_34');
+    expect(emulators[0].name, 'Pixel 7 API 34');
+    expect(emulators[1].platform, 'android');
+  });
+
+  test('extractSymbols parses Dart, Python, C++, and Go declarations with line numbers', () {
+    const dartSrc = '''
+class AuthService {
+  Future<void> login(String user) async {}
+}
+void main() {}
+''';
+    final dartSyms = extractSymbols(dartSrc, 'dart');
+    expect(dartSyms.map((s) => (s.name, s.kind, s.line)), [
+      ('AuthService', SymbolKind.classType, 1),
+      ('login', SymbolKind.method, 2),
+      ('main', SymbolKind.function, 4),
+    ]);
+
+    const pySrc = '''
+class Bot:
+    async def reply(self):
+        pass
+def helper():
+    pass
+''';
+    final pySyms = extractSymbols(pySrc, 'python');
+    expect(pySyms.map((s) => (s.name, s.kind, s.line)), [
+      ('Bot', SymbolKind.classType, 1),
+      ('reply', SymbolKind.method, 2),
+      ('helper', SymbolKind.function, 4),
+    ]);
+
+    const cppSrc = '''
+struct Vec2 {
+    float x;
+};
+int main() {
+    return 0;
+}
+''';
+    final cppSyms = extractSymbols(cppSrc, 'cpp');
+    expect(cppSyms.map((s) => (s.name, s.kind, s.line)), [
+      ('Vec2', SymbolKind.struct, 1),
+      ('main', SymbolKind.function, 4),
+    ]);
+
+    const goSrc = '''
+type Server struct {
+    port int
+}
+func (s *Server) Start() {}
+''';
+    final goSyms = extractSymbols(goSrc, 'go');
+    expect(goSyms.map((s) => (s.name, s.kind, s.line)), [
+      ('Server', SymbolKind.struct, 1),
+      ('Start', SymbolKind.method, 4),
+    ]);
+  });
+
+  test('moveLine and duplicateLine update lines and cursor row accurately', () {
+    final c = CodeLineEditingController(codeLines: CodeLines.fromText('alpha\nbeta\ngamma'));
+    c.selection = const CodeLineSelection.collapsed(index: 1, offset: 2);
+
+    expect(moveLine(c, -1), isTrue);
+    expect(c.text, 'beta\nalpha\ngamma');
+    expect(c.selection.extentIndex, 0);
+    expect(c.selection.extentOffset, 2);
+
+    expect(duplicateLine(c), isTrue);
+    expect(c.text, 'beta\nbeta\nalpha\ngamma');
+    expect(c.selection.extentIndex, 1);
+    c.dispose();
+  });
+
+  test('Workspace.toggle evicts collapsed caches and allFiles caches directory traversal', () {
+    final tmp = Directory.systemTemp.createTempSync('sid_wscache');
+    final sub = Directory(p.join(tmp.path, 'sub'))..createSync();
+    final nested = Directory(p.join(sub.path, 'deep'))..createSync();
+    File(p.join(nested.path, 'a.txt')).writeAsStringSync('hi');
+
+    final ws = Workspace(tmp.path);
+    ws.expanded.add(sub.path);
+    ws.expanded.add(nested.path);
+    ws.visibleRows();
+    expect(ws.cachedDirCount, greaterThanOrEqualTo(3));
+
+    ws.toggle(sub.path);
+    expect(ws.cachedDirCount, 1);
+
+    final first = ws.allFiles();
+    final second = ws.allFiles();
+    expect(identical(first, second), isTrue);
+    expect(first.length, 1);
+
+    ws.dispose();
+    tmp.deleteSync(recursive: true);
+  });
+
+  test('CodeFormatter.commandsFor maps Dart, C++, Python, Go, and Rust', () {
+    expect(CodeFormatter.commandsFor('a.dart').first.first, 'dart');
+    expect(CodeFormatter.commandsFor('a.cpp').first.first, 'clang-format');
+    expect(CodeFormatter.commandsFor('a.py').map((c) => c.first), ['ruff', 'black']);
+    expect(CodeFormatter.commandsFor('a.go').first.first, 'gofmt');
+    expect(CodeFormatter.commandsFor('a.rs').first.first, 'rustfmt');
   });
 }

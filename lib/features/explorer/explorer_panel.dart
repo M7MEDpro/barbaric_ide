@@ -10,6 +10,8 @@ import 'package:simple_ide/app/ide_controller.dart';
 import 'package:simple_ide/features/explorer/workspace.dart';
 import 'package:simple_ide/shared/tokens.dart';
 import 'package:simple_ide/features/diagnostics/diagnostic_layers.dart';
+import 'package:simple_ide/features/editor/document.dart';
+import 'package:simple_ide/features/editor/symbol_outline.dart';
 import 'package:simple_ide/features/project/new_file_dialog.dart';
 import 'package:simple_ide/shared/widgets.dart';
 
@@ -30,6 +32,7 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
   final _focus = FocusNode(debugLabel: 'explorer');
   final _scroll = ScrollController();
   String? _selected;
+  bool _outlineOpen = true;
 
   @override
   void dispose() {
@@ -47,22 +50,14 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 34,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 14, right: 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text('Explorer', style: Tk.ui.copyWith(fontWeight: FontWeight.w600, color: Tk.textStrong)),
-                  ),
-                  IconBtn(icon: Icons.note_add_outlined, tooltip: 'New file', onPressed: () => _newEntry(context, folder: false)),
-                  IconBtn(icon: Icons.create_new_folder_outlined, tooltip: 'New folder', onPressed: () => _newEntry(context, folder: true)),
-                  IconBtn(icon: Icons.refresh_rounded, tooltip: 'Refresh', onPressed: () => ws.refresh()),
-                  IconBtn(icon: Icons.unfold_less_rounded, tooltip: 'Collapse folders', onPressed: ws.collapseAll),
-                ],
-              ),
-            ),
+          PanelHeader(
+            title: 'Explorer',
+            actions: [
+              IconBtn(icon: Icons.note_add_outlined, tooltip: 'New file', onPressed: () => _newEntry(context, folder: false)),
+              IconBtn(icon: Icons.create_new_folder_outlined, tooltip: 'New folder', onPressed: () => _newEntry(context, folder: true)),
+              IconBtn(icon: Icons.refresh_rounded, tooltip: 'Refresh', onPressed: () => ws.refresh()),
+              IconBtn(icon: Icons.unfold_less_rounded, tooltip: 'Collapse folders', onPressed: ws.collapseAll),
+            ],
           ),
           _RootRow(name: ws.name, path: ws.root),
           Expanded(
@@ -83,23 +78,25 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
                     behavior: HitTestBehavior.translucent,
                     onTap: () => _focus.requestFocus(),
                     onSecondaryTapUp: (d) => _rootMenu(context, d.globalPosition),
-                    child: Scrollbar(
-                      controller: _scroll,
-                      child: ListView.builder(
+                    child: RepaintBoundary(
+                      child: Scrollbar(
                         controller: _scroll,
-                        padding: const EdgeInsets.only(bottom: 24),
-                        itemExtent: _rowH,
-                        itemCount: rows.length,
-                        itemBuilder: (context, i) => _TreeRowView(
-                          row: rows[i],
-                          selected: _selected == rows[i].entry.path,
-                          activeFile: ide.active?.path,
-                          dirty: dirtyPaths.contains(p.normalize(rows[i].entry.path).toLowerCase()),
-                          severity: hasDiags
-                              ? ide.diagnostics.worstSeverity(rows[i].entry.path, isDir: rows[i].entry.isDir)
-                              : null,
-                          onTap: () => _activate(rows[i], ide),
-                          onMenu: (pos) => _entryMenu(context, rows[i].entry, pos),
+                        child: ListView.builder(
+                          controller: _scroll,
+                          padding: const EdgeInsets.only(bottom: 24),
+                          itemExtent: _rowH,
+                          itemCount: rows.length,
+                          itemBuilder: (context, i) => _TreeRowView(
+                            row: rows[i],
+                            selected: _selected == rows[i].entry.path,
+                            activeFile: ide.active?.path,
+                            dirty: dirtyPaths.contains(p.normalize(rows[i].entry.path).toLowerCase()),
+                            severity: hasDiags
+                                ? ide.diagnostics.worstSeverity(rows[i].entry.path, isDir: rows[i].entry.isDir)
+                                : null,
+                            onTap: () => _activate(rows[i], ide),
+                            onMenu: (pos) => _entryMenu(context, rows[i].entry, pos),
+                          ),
                         ),
                       ),
                     ),
@@ -108,6 +105,21 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
               },
             ),
           ),
+          if (ide.active != null && !ide.active!.binary)
+            LayoutBuilder(
+              builder: (context, _) {
+                final tall = MediaQuery.sizeOf(context).height >= 480;
+                return _OutlineSection(
+                  doc: ide.active!,
+                  expanded: tall && _outlineOpen,
+                  onToggle: () => setState(() => _outlineOpen = !_outlineOpen),
+                  onJump: (sym) {
+                    ide.revealLine(ide.active!, sym.line, 1);
+                    ide.focusEditorRequest.value++;
+                  },
+                );
+              },
+            ),
         ],
       ),
     );
@@ -420,6 +432,129 @@ class _EmptyFolder extends StatelessWidget {
           Text('This folder is empty.', style: Tk.ui.copyWith(color: Tk.textMuted)),
           const SizedBox(height: 12),
           GhostButton(label: 'Create a file', onPressed: onCreate),
+        ],
+      ),
+    );
+  }
+}
+
+class _OutlineSection extends StatelessWidget {
+  const _OutlineSection({
+    required this.doc,
+    required this.expanded,
+    required this.onToggle,
+    required this.onJump,
+  });
+
+  final EditorDocument doc;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final ValueChanged<CodeSymbol> onJump;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Tk.sidebar,
+        border: Border(top: BorderSide(color: Tk.border)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: onToggle,
+            child: SizedBox(
+              height: 28,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  children: [
+                    Icon(
+                      expanded ? Icons.expand_more_rounded : Icons.chevron_right_rounded,
+                      size: 16,
+                      color: Tk.textMuted,
+                    ),
+                    const SizedBox(width: 4),
+                    const Text(
+                      'OUTLINE',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.8, color: Tk.textMuted),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        doc.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: Tk.uiSmall.copyWith(fontSize: 11, color: Tk.textFaint),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (expanded)
+            FrameSafeBuilder(
+              listenable: doc.controller,
+              builder: (context) {
+                final symbols = extractSymbols(doc.controller.text, doc.language.id);
+                if (symbols.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 2, 14, 10),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('No symbols found', style: Tk.uiSmall.copyWith(color: Tk.textFaint)),
+                    ),
+                  );
+                }
+                return ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 160),
+                  child: RepaintBoundary(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.only(bottom: 6),
+                      itemExtent: 22,
+                      itemCount: symbols.length,
+                      itemBuilder: (context, i) {
+                        final sym = symbols[i];
+                        return InkWell(
+                          onTap: () => onJump(sym),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 22,
+                                  child: Text(
+                                    sym.tag,
+                                    style: Tk.code.copyWith(
+                                      fontSize: 10.5,
+                                      color: sym.kind == SymbolKind.classType || sym.kind == SymbolKind.struct
+                                          ? Tk.warning
+                                          : Tk.info,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    sym.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Tk.uiSmall.copyWith(color: Tk.text),
+                                  ),
+                                ),
+                                Text('${sym.line}', style: Tk.code.copyWith(fontSize: 10.5, color: Tk.textFaint)),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );

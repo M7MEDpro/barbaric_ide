@@ -1,46 +1,46 @@
 import 'package:flutter/material.dart';
 
 /**
- * Design tokens for SimpleIDE.
+ * Design tokens for Barbaric IDE.
  *
- * Graphite chrome, cool neutral text, and a single amber accent reserved for
- * the things that act on your program: Run, the active tab, focus.
+ * Deep slate-obsidian surfaces, crisp neutral text, amber accent for primary
+ * run/focus states, and cool blue reserved for Flutter tooling controls.
  */
 abstract final class Tk {
   // Surfaces, darkest to lightest.
-  static const chrome = Color(0xFF121418); // menu bar, rail, status bar
-  static const sidebar = Color(0xFF16181D); // explorer, console
-  static const editor = Color(0xFF1B1D23); // editor canvas
-  static const raised = Color(0xFF20232B); // menus, dialogs, inputs
-  static const hover = Color(0xFF242832);
-  static const pressed = Color(0xFF2B303B);
-  static const border = Color(0xFF262A33);
-  static const borderStrong = Color(0xFF333845);
+  static const chrome = Color(0xFF0F1117);
+  static const sidebar = Color(0xFF13161F);
+  static const editor = Color(0xFF171A24);
+  static const raised = Color(0xFF1E2230);
+  static const hover = Color(0xFF252A3A);
+  static const pressed = Color(0xFF2D3347);
+  static const border = Color(0xFF242938);
+  static const borderStrong = Color(0xFF343B50);
 
   // Text.
-  static const text = Color(0xFFC9CED8);
-  static const textStrong = Color(0xFFE8EBF0);
-  static const textMuted = Color(0xFF7B8392);
-  static const textFaint = Color(0xFF535A67);
+  static const text = Color(0xFFD8DEE9);
+  static const textStrong = Color(0xFFF0F4FC);
+  static const textMuted = Color(0xFF8892A8);
+  static const textFaint = Color(0xFF565F75);
 
   // Signal colors.
-  static const accent = Color(0xFFE8B04B); // amber: run, active, focus
-  static const accentInk = Color(0xFF1A1407); // text on amber
-  static const success = Color(0xFF6FC38F);
-  static const error = Color(0xFFE5686B);
-  static const warning = Color(0xFFE0A271);
-  static const info = Color(0xFF7FA6F5);
+  static const accent = Color(0xFFF2B44B);
+  static const accentInk = Color(0xFF1A1407);
+  static const success = Color(0xFF5ED494);
+  static const error = Color(0xFFF26D78);
+  static const warning = Color(0xFFF2A663);
+  static const info = Color(0xFF73A7FF);
+  static const flutterBlue = Color(0xFF54C5F8);
 
-  static const selection = Color(0xFF2C3E5E);
-  static const activeLine = Color(0xFF20232B);
-  static const listActive = Color(0xFF262C3A);
+  static const selection = Color(0xFF2B4268);
+  static const activeLine = Color(0xFF1F2433);
+  static const listActive = Color(0xFF252D40);
 
   // Type.
   static const uiFont = 'Segoe UI Variable Text';
   static const uiFallback = ['Segoe UI', 'Arial'];
-  // Cascadia Mono: Cascadia Code without ligatures, so `<=` and `++` stay literal.
-  static const codeFont = 'Cascadia Mono';
-  static const codeFallback = ['Consolas', 'Courier New'];
+  static const codeFont = 'JetBrains Mono';
+  static const codeFallback = ['Cascadia Code', 'Cascadia Mono', 'Fira Code', 'Consolas', 'Courier New'];
 
   static const ui = TextStyle(
     fontFamily: uiFont,
@@ -60,7 +60,8 @@ abstract final class Tk {
     fontFamily: codeFont,
     fontFamilyFallback: codeFallback,
     fontSize: 13,
-    height: 1.45,
+    height: 1.58,
+    letterSpacing: 0.15,
     color: text,
   );
 
@@ -69,55 +70,55 @@ abstract final class Tk {
 }
 
 /**
- * Syntax palette, tuned against [Tk.editor].
+ * Syntax palette tuned against [Tk.editor].
  */
 const Map<String, TextStyle> kSyntaxTheme = {
   'root': TextStyle(color: Tk.text),
-  'keyword': TextStyle(color: Color(0xFF7FA6F5)),
-  'built_in': TextStyle(color: Color(0xFF7DCFE0)),
-  'type': TextStyle(color: Color(0xFF6FC3C0)),
-  'class': TextStyle(color: Color(0xFF6FC3C0)),
-  'title': TextStyle(color: Color(0xFFE6D38A)),
-  'title.class': TextStyle(color: Color(0xFF6FC3C0)),
-  'title.class_': TextStyle(color: Color(0xFF6FC3C0)),
-  'title.function': TextStyle(color: Color(0xFFE6D38A)),
-  'title.function_': TextStyle(color: Color(0xFFE6D38A)),
-  'title.function.invoke__': TextStyle(color: Color(0xFFE6D38A)),
-  'function': TextStyle(color: Color(0xFFE6D38A)),
-  'literal': TextStyle(color: Color(0xFFE0A271)),
-  'number': TextStyle(color: Color(0xFFE0A271)),
-  'string': TextStyle(color: Color(0xFF9CC995)),
-  'char.escape': TextStyle(color: Color(0xFFE0A271)),
-  'regexp': TextStyle(color: Color(0xFF9CC995)),
-  'symbol': TextStyle(color: Color(0xFFE0A271)),
-  'comment': TextStyle(color: Color(0xFF6A7385), fontStyle: FontStyle.italic),
-  'doctag': TextStyle(color: Color(0xFF8B95A7)),
-  'meta': TextStyle(color: Color(0xFFC792C9)),
-  'meta keyword': TextStyle(color: Color(0xFFC792C9)),
-  'meta string': TextStyle(color: Color(0xFF9CC995)),
-  'meta-keyword': TextStyle(color: Color(0xFFC792C9)),
-  'meta-string': TextStyle(color: Color(0xFF9CC995)),
-  'attr': TextStyle(color: Color(0xFFD4A3A3)),
-  'attribute': TextStyle(color: Color(0xFFD4A3A3)),
-  'variable': TextStyle(color: Color(0xFFD4A3A3)),
-  'variable.language': TextStyle(color: Color(0xFF7FA6F5)),
-  'variable.constant_': TextStyle(color: Color(0xFFE0A271)),
-  'params': TextStyle(color: Tk.text),
-  'property': TextStyle(color: Color(0xFFD4A3A3)),
-  'operator': TextStyle(color: Color(0xFFA8B0BE)),
-  'punctuation': TextStyle(color: Color(0xFF8A92A0)),
-  'tag': TextStyle(color: Color(0xFF7FA6F5)),
-  'name': TextStyle(color: Color(0xFF7FA6F5)),
-  'selector-tag': TextStyle(color: Color(0xFF7FA6F5)),
-  'selector-class': TextStyle(color: Color(0xFFE6D38A)),
-  'selector-id': TextStyle(color: Color(0xFFE6D38A)),
-  'section': TextStyle(color: Color(0xFFE6D38A), fontWeight: FontWeight.w600),
-  'bullet': TextStyle(color: Color(0xFFE0A271)),
+  'keyword': TextStyle(color: Color(0xFFC792EA), fontWeight: FontWeight.w500),
+  'built_in': TextStyle(color: Color(0xFF65BCFF)),
+  'type': TextStyle(color: Color(0xFF4FD6BE)),
+  'class': TextStyle(color: Color(0xFF4FD6BE)),
+  'title': TextStyle(color: Color(0xFF82AAFF)),
+  'title.class': TextStyle(color: Color(0xFF4FD6BE)),
+  'title.class_': TextStyle(color: Color(0xFF4FD6BE)),
+  'title.function': TextStyle(color: Color(0xFF82AAFF)),
+  'title.function_': TextStyle(color: Color(0xFF82AAFF)),
+  'title.function.invoke__': TextStyle(color: Color(0xFF82AAFF)),
+  'function': TextStyle(color: Color(0xFF82AAFF)),
+  'literal': TextStyle(color: Color(0xFFFF9E64)),
+  'number': TextStyle(color: Color(0xFFFF9E64)),
+  'string': TextStyle(color: Color(0xFFC3E88D)),
+  'char.escape': TextStyle(color: Color(0xFFFF9E64)),
+  'regexp': TextStyle(color: Color(0xFFC3E88D)),
+  'symbol': TextStyle(color: Color(0xFFFF9E64)),
+  'comment': TextStyle(color: Color(0xFF636D88), fontStyle: FontStyle.italic),
+  'doctag': TextStyle(color: Color(0xFF8996B8), fontStyle: FontStyle.italic, fontWeight: FontWeight.w500),
+  'meta': TextStyle(color: Color(0xFFF7768E)),
+  'meta keyword': TextStyle(color: Color(0xFFF7768E)),
+  'meta string': TextStyle(color: Color(0xFFC3E88D)),
+  'meta-keyword': TextStyle(color: Color(0xFFF7768E)),
+  'meta-string': TextStyle(color: Color(0xFFC3E88D)),
+  'attr': TextStyle(color: Color(0xFF7DCFFF)),
+  'attribute': TextStyle(color: Color(0xFF7DCFFF)),
+  'variable': TextStyle(color: Color(0xFFE0E6F2)),
+  'variable.language': TextStyle(color: Color(0xFFF7768E), fontStyle: FontStyle.italic),
+  'variable.constant_': TextStyle(color: Color(0xFFFF9E64)),
+  'params': TextStyle(color: Color(0xFFE2B887)),
+  'property': TextStyle(color: Color(0xFF7DCFFF)),
+  'operator': TextStyle(color: Color(0xFF89DDFF)),
+  'punctuation': TextStyle(color: Color(0xFF8B95B0)),
+  'tag': TextStyle(color: Color(0xFFF7768E)),
+  'name': TextStyle(color: Color(0xFFF7768E)),
+  'selector-tag': TextStyle(color: Color(0xFFC792EA), fontWeight: FontWeight.w500),
+  'selector-class': TextStyle(color: Color(0xFF82AAFF)),
+  'selector-id': TextStyle(color: Color(0xFF82AAFF)),
+  'section': TextStyle(color: Color(0xFF82AAFF), fontWeight: FontWeight.w600),
+  'bullet': TextStyle(color: Color(0xFFFF9E64)),
   'emphasis': TextStyle(fontStyle: FontStyle.italic),
   'strong': TextStyle(fontWeight: FontWeight.w600),
-  'link': TextStyle(color: Color(0xFF7FA6F5)),
-  'addition': TextStyle(color: Color(0xFF6FC38F)),
-  'deletion': TextStyle(color: Color(0xFFE5686B)),
+  'link': TextStyle(color: Tk.info),
+  'addition': TextStyle(color: Tk.success),
+  'deletion': TextStyle(color: Tk.error),
   'subst': TextStyle(color: Tk.text),
 };
 
@@ -158,9 +159,9 @@ ThemeData buildTheme() {
       padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     ),
     scrollbarTheme: ScrollbarThemeData(
-      thumbColor: WidgetStatePropertyAll(Tk.textFaint.withValues(alpha: 0.45)),
+      thumbColor: WidgetStatePropertyAll(Tk.textFaint.withValues(alpha: 0.5)),
       thickness: const WidgetStatePropertyAll(8),
-      radius: Radius.zero,
+      radius: const Radius.circular(4),
     ),
     menuTheme: const MenuThemeData(
       style: MenuStyle(

@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:simple_ide/app/ide_controller.dart';
 import 'package:simple_ide/features/settings/settings_dialog.dart';
 import 'package:simple_ide/features/settings/toolchains.dart';
+import 'package:simple_ide/features/welcome/app_mark.dart';
 import 'package:simple_ide/shared/tokens.dart';
 import 'package:simple_ide/shared/widgets.dart';
 
@@ -14,8 +15,8 @@ export 'package:simple_ide/features/welcome/app_mark.dart';
 export 'package:simple_ide/features/welcome/empty_editor.dart';
 
 /**
- * Start view shown when no folder is open: actions, recent folders, and
- * which compilers the Run button can use on this machine.
+ * Start view shown when no folder is open: brand header, quick actions,
+ * recent folders, and host toolchains available on PATH.
  */
 class WelcomePage extends ConsumerStatefulWidget {
   const WelcomePage({super.key, required this.onOpenFolder, required this.onNewProject});
@@ -48,15 +49,52 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       color: Tk.editor,
       alignment: Alignment.topLeft,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(48, 40, 48, 40),
+        padding: const EdgeInsets.fromLTRB(48, 36, 48, 40),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Row(
+                children: [
+                  const AppMark(size: 36),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Barbaric IDE',
+                          style: Tk.ui.copyWith(fontSize: 18, fontWeight: FontWeight.w600, color: Tk.textStrong),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Fast desktop editor · Adaptive language tooling',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Tk.uiSmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 28),
               const _Section('Start'),
-              _Row(label: 'New Project…', trailing: 'Ctrl+Shift+N', onTap: widget.onNewProject),
-              _Row(label: 'Open Folder…', trailing: 'Ctrl+O', onTap: widget.onOpenFolder),
+              _Row(
+                icon: Icons.create_new_folder_outlined,
+                label: 'New Project…',
+                trailing: 'Ctrl+Shift+N',
+                isShortcut: true,
+                onTap: widget.onNewProject,
+              ),
+              _Row(
+                icon: Icons.folder_open_outlined,
+                label: 'Open Folder…',
+                trailing: 'Ctrl+O',
+                isShortcut: true,
+                onTap: widget.onOpenFolder,
+              ),
               const SizedBox(height: 28),
               const _Section('Recent'),
               if (recents.isEmpty)
@@ -64,6 +102,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
               else
                 for (final f in recents.take(8))
                   _Row(
+                    icon: Icons.folder_outlined,
                     label: p.basename(f),
                     trailing: p.dirname(f),
                     onTap: () => ide.openFolder(f, restoreTabs: f == ide.settings.lastFolder),
@@ -134,10 +173,19 @@ class _Note extends StatelessWidget {
 }
 
 class _Row extends StatefulWidget {
-  const _Row({required this.label, required this.onTap, this.trailing, this.onRemove});
+  const _Row({
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.trailing,
+    this.isShortcut = false,
+    this.onRemove,
+  });
 
   final String label;
+  final IconData? icon;
   final String? trailing;
+  final bool isShortcut;
   final VoidCallback onTap;
   final VoidCallback? onRemove;
 
@@ -157,14 +205,24 @@ class _RowState extends State<_Row> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: Container(
-          height: 28,
+          height: widget.icon != null ? 32 : 28,
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          color: _hover ? Tk.hover : Colors.transparent,
+          decoration: BoxDecoration(
+            color: _hover ? Tk.hover : Colors.transparent,
+            borderRadius: Tk.radius,
+          ),
           child: Row(
             children: [
+              if (widget.icon != null) ...[
+                Icon(widget.icon, size: 16, color: Tk.accent),
+                const SizedBox(width: 9),
+              ],
               Text(widget.label, style: Tk.ui.copyWith(color: Tk.info)),
               const SizedBox(width: 16),
-              if (widget.trailing != null)
+              if (widget.trailing != null && widget.isShortcut) ...[
+                const Spacer(),
+                KeyHint(widget.trailing!),
+              ] else if (widget.trailing != null)
                 Expanded(
                   child: Text(
                     widget.trailing!,
@@ -199,7 +257,7 @@ class _ToolRow extends StatelessWidget {
         'python' => 'a.py',
         'java' => 'A.java',
         'node' => 'a.js',
-        'dart' => 'a.dart',
+        'dart' || 'flutter' => 'a.dart',
         'go' => 'a.go',
         'rustc' => 'a.rs',
         _ => 'a.txt',

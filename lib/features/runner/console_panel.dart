@@ -135,18 +135,20 @@ class _ConsolePanelState extends ConsumerState<ConsolePanel> {
               builder: (context, _) {
                 final lines = ide.console.lines;
                 if (lines.isEmpty) return const SizedBox.expand();
-                return SelectionArea(
-                  child: Scrollbar(
-                    controller: _scroll,
-                    child: ListView.builder(
+                return RepaintBoundary(
+                  child: SelectionArea(
+                    child: Scrollbar(
                       controller: _scroll,
-                      reverse: true, // newest line pinned to the bottom
-                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
-                      itemCount: lines.length,
-                      itemBuilder: (context, i) => ConsoleLineView(
-                        line: lines[lines.length - 1 - i],
-                        fontSize: (ide.settings.fontSize - 1).clamp(10, 28),
-                        onOpen: (l) => ide.openFile(l.path, line: l.line, column: l.column),
+                      child: ListView.builder(
+                        controller: _scroll,
+                        reverse: true, // newest line pinned to the bottom
+                        padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+                        itemCount: lines.length,
+                        itemBuilder: (context, i) => ConsoleLineView(
+                          line: lines[lines.length - 1 - i],
+                          fontSize: (ide.settings.fontSize - 1).clamp(10, 28),
+                          onOpen: (l) => ide.openFile(l.path, line: l.line, column: l.column),
+                        ),
                       ),
                     ),
                   ),
@@ -207,9 +209,30 @@ class _Header extends StatelessWidget {
                   children: [
                     ListenableBuilder(
                       listenable: ide.runner,
-                      builder: (context, _) => ide.runner.busy
-                          ? IconBtn(icon: Icons.stop_rounded, tooltip: 'Stop (Shift+F5)', color: Tk.error, onPressed: ide.stopRun)
-                          : const SizedBox.shrink(),
+                      builder: (context, _) {
+                        if (!ide.runner.busy) return const SizedBox.shrink();
+                        final liveFlutter = ide.runner.isFlutterRun && ide.runner.acceptsInput;
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (liveFlutter) ...[
+                              IconBtn(
+                                icon: Icons.bolt_rounded,
+                                tooltip: 'Hot Reload (Ctrl+\\)',
+                                color: Tk.accent,
+                                onPressed: ide.flutterHotReload,
+                              ),
+                              IconBtn(
+                                icon: Icons.restart_alt_rounded,
+                                tooltip: 'Hot Restart (Ctrl+Shift+\\)',
+                                color: Tk.success,
+                                onPressed: ide.flutterHotRestart,
+                              ),
+                            ],
+                            IconBtn(icon: Icons.stop_rounded, tooltip: 'Stop (Shift+F5)', color: Tk.error, onPressed: ide.stopRun),
+                          ],
+                        );
+                      },
                     ),
                     if (console) ...[
                       IconBtn(

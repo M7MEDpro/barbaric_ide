@@ -35,16 +35,39 @@ class Workspace extends ChangeNotifier {
   final String root;
   final Set<String> expanded = {};
   final Map<String, List<FsEntry>> _cache = {};
+  List<String>? _allFilesCache;
+  int _allFilesCacheLimit = 0;
   StreamSubscription<FileSystemEvent>? _watcher;
   Timer? _debounce;
   final Set<String> _dirtyDirs = {};
+
+  int get cachedDirCount => _cache.length;
 
   /**
    * Called with paths whose content changed on disk.
    */
   void Function(Set<String> paths)? onFilesChanged;
 
-  static const ignoredDirs = {'.git', '.dart_tool', 'node_modules', '__pycache__', '.idea', '.vs', 'build', 'target', '.venv', 'venv'};
+  static const ignoredDirs = {
+    '.git',
+    '.dart_tool',
+    'node_modules',
+    '__pycache__',
+    '.idea',
+    '.vs',
+    'build',
+    'target',
+    '.venv',
+    'venv',
+    '.gradle',
+    '.next',
+    'dist',
+    'out',
+    'Pods',
+    'ephemeral',
+    '.symlinks',
+    '.pub-cache',
+  };
 
   String get name => p.basename(root);
 
@@ -81,7 +104,11 @@ class Workspace extends ChangeNotifier {
   }
 
   void toggle(String dir) {
-    if (!expanded.remove(dir)) expanded.add(dir);
+    if (expanded.remove(dir)) {
+      _cache.removeWhere((k, _) => k == dir || p.isWithin(dir, k));
+    } else {
+      expanded.add(dir);
+    }
     notifyListeners();
   }
 
@@ -89,6 +116,7 @@ class Workspace extends ChangeNotifier {
     expanded
       ..clear()
       ..add(root);
+    _cache.removeWhere((k, _) => !p.equals(k, root));
     notifyListeners();
   }
 
@@ -106,6 +134,8 @@ class Workspace extends ChangeNotifier {
   }
 
   void refresh([String? dir]) {
+    _allFilesCache = null;
+    _allFilesCacheLimit = 0;
     if (dir == null) {
       _cache.clear();
     } else {
@@ -114,10 +144,21 @@ class Workspace extends ChangeNotifier {
     notifyListeners();
   }
 
+  void trimCache() {
+    _cache.removeWhere((k, _) => !expanded.contains(k));
+    _allFilesCache = null;
+    _allFilesCacheLimit = 0;
+  }
+
   /**
-   * All files below the root, for quick-open. Skips tooling folders.
+   * All files below the root, for quick-open and search. Caches the file
+   * index until disk changes occur.
    */
   List<String> allFiles({int limit = 10000}) {
+    final cached = _allFilesCache;
+    if (cached != null && (_allFilesCacheLimit >= limit || cached.length < _allFilesCacheLimit)) {
+      return cached.length <= limit ? cached : cached.sublist(0, limit);
+    }
     final out = <String>[];
     void walk(String dir) {
       if (out.length >= limit) return;
@@ -132,6 +173,8 @@ class Workspace extends ChangeNotifier {
     }
 
     walk(root);
+    _allFilesCache = out;
+    _allFilesCacheLimit = limit;
     return out;
   }
 
@@ -219,6 +262,8 @@ class Workspace extends ChangeNotifier {
         _cache.remove(d);
       }
       _dirtyDirs.clear();
+      _allFilesCache = null;
+      _allFilesCacheLimit = 0;
       notifyListeners();
     }
     if (_changedFiles.isNotEmpty) {

@@ -120,18 +120,12 @@ class _SettingsDialogState extends State<_SettingsDialog> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 16, 16, 8),
-                  child: Row(
-                    children: [
-                      Text('Settings', style: Tk.ui.copyWith(fontSize: 15, fontWeight: FontWeight.w600, color: Tk.textStrong)),
-                      const Spacer(),
-                      IconBtn(icon: Icons.close_rounded, tooltip: 'Close', onPressed: () {
-                        _saveCommands();
-                        Navigator.pop(context);
-                      }),
-                    ],
-                  ),
+                DialogHeader(
+                  title: 'Settings',
+                  onClose: () {
+                    _saveCommands();
+                    Navigator.pop(context);
+                  },
                 ),
                 Expanded(
                   child: ListView(
@@ -154,6 +148,26 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                         title: 'Word wrap',
                         detail: 'Wrap long lines to the editor width (Alt+Z)',
                         child: Switch(value: s.wordWrap, onChanged: (_) => ide.toggleWordWrap()),
+                      ),
+                      _SettingRow(
+                        title: 'Tab size',
+                        detail: 'Spaces inserted for indentation',
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            OptionPill(
+                              label: '2 spaces',
+                              active: s.tabSize == 2,
+                              onTap: () => ide.updateSettings((x) => x.tabSize = 2),
+                            ),
+                            const SizedBox(width: 6),
+                            OptionPill(
+                              label: '4 spaces',
+                              active: s.tabSize == 4,
+                              onTap: () => ide.updateSettings((x) => x.tabSize = 4),
+                            ),
+                          ],
+                        ),
                       ),
                       const _Section('Saving'),
                       _SettingRow(
@@ -183,7 +197,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Text(
-                          'Folders added here are prepended to PATH when SimpleIDE checks toolchains, runs syntax checks, or executes your code.',
+                          'Folders added here are prepended to PATH when Barbaric IDE checks toolchains, runs syntax checks, or executes your code.',
                           style: Tk.uiSmall.copyWith(height: 1.5),
                         ),
                       ),
@@ -231,7 +245,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Text(
-                          'SimpleIDE hands your file to these programs. Separate a build step from the run step with &&. '
+                          'Barbaric IDE hands your file to these programs. Separate a build step from the run step with &&. '
                           r'Placeholders: ${file} full path, ${dir} folder, ${name} file name without extension, ${out} build output.',
                           style: Tk.uiSmall.copyWith(height: 1.5),
                         ),
@@ -279,11 +293,13 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 14),
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                   decoration: const BoxDecoration(border: Border(top: BorderSide(color: Tk.border))),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
+                      Text('Changes save automatically', style: Tk.uiSmall),
+                      const Spacer(),
                       PrimaryButton(
                         label: 'Done',
                         onPressed: () {

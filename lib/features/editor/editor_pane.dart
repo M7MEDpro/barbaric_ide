@@ -1,4 +1,5 @@
 ﻿import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,7 @@ import 'package:simple_ide/features/editor/code_suggestions.dart';
 import 'package:simple_ide/features/editor/document.dart';
 import 'package:simple_ide/features/editor/find_panel.dart';
 import 'package:simple_ide/features/editor/git_gutter.dart';
+import 'package:simple_ide/features/extensions/extension_registry.dart';
 import 'package:simple_ide/features/git/git_service.dart';
 import 'package:simple_ide/features/runner/languages.dart';
 import 'package:simple_ide/features/settings/settings.dart';
@@ -32,10 +34,16 @@ class EditorPane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ide = ref.watch(ideProvider);
     final doc = ide.active!;
+    final cppSibling = ide.isExtensionActive(ExtensionId.cpp) ? ide.findCppSibling(doc.path) : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Breadcrumb(doc: doc, root: ide.workspace?.root),
+        _Breadcrumb(
+          doc: doc,
+          root: ide.workspace?.root,
+          cppSwitchLabel: cppSibling == null ? null : p.basename(cppSibling),
+          onSwitchCppPair: cppSibling == null ? null : ide.switchCppHeaderSource,
+        ),
         Expanded(
           child: doc.binary ? const _BinaryNotice() : CodeView(key: ObjectKey(doc), doc: doc),
         ),
@@ -45,21 +53,33 @@ class EditorPane extends ConsumerWidget {
 }
 
 class _Breadcrumb extends StatelessWidget {
-  const _Breadcrumb({required this.doc, required this.root});
+  const _Breadcrumb({
+    required this.doc,
+    required this.root,
+    this.cppSwitchLabel,
+    this.onSwitchCppPair,
+  });
 
   final EditorDocument doc;
   final String? root;
+  final String? cppSwitchLabel;
+  final VoidCallback? onSwitchCppPair;
 
   @override
   Widget build(BuildContext context) {
     final rel = root != null && p.isWithin(root!, doc.path) ? p.relative(doc.path, from: root) : doc.path;
     final parts = p.split(rel);
     return Container(
-      height: 24,
-      color: Tk.editor,
+      height: 26,
+      decoration: BoxDecoration(
+        color: Tk.editor,
+        border: Border(bottom: BorderSide(color: Tk.border.withValues(alpha: 0.6))),
+      ),
       padding: const EdgeInsets.only(left: 14, right: 12),
       child: Row(
         children: [
+          LangBadge(path: doc.path),
+          const SizedBox(width: 6),
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -73,6 +93,21 @@ class _Breadcrumb extends StatelessWidget {
               ),
             ),
           ),
+          if (onSwitchCppPair != null && cppSwitchLabel != null) ...[
+            const SizedBox(width: 8),
+            Tooltip(
+              message: 'Switch to $cppSwitchLabel (Alt+O)',
+              child: OptionPill(
+                label: '⇄ $cppSwitchLabel',
+                active: false,
+                onTap: onSwitchCppPair!,
+              ),
+            ),
+          ],
+          if (doc.isLargeFile) ...[
+            const SizedBox(width: 10),
+            Text('Large file (plain text)', style: Tk.uiSmall.copyWith(color: Tk.textFaint)),
+          ],
           if (doc.readOnly && !doc.binary) ...[
             const SizedBox(width: 12),
             Text('Read-only: file is larger than 8 MB', style: Tk.uiSmall.copyWith(color: Tk.warning)),
@@ -145,9 +180,7 @@ class _CodeViewState extends ConsumerState<CodeView> {
     super.didChangeDependencies();
     final ide = ref.read(ideProvider);
     if (!identical(ide, _ide)) {
-      _gitTimer?.cancel();
-    widget.doc.removeListener(_scheduleGitDiff);
-    _ide?.focusEditorRequest.removeListener(_takeFocus);
+      _ide?.focusEditorRequest.removeListener(_takeFocus);
       _ide?.diagnostics.removeListener(_onProblems);
       _ide = ide
         ..focusEditorRequest.addListener(_takeFocus)
@@ -156,14 +189,21 @@ class _CodeViewState extends ConsumerState<CodeView> {
     }
   }
 
+  bool get _hasGitRepo {
+    final root = _ide?.workspace?.root;
+    return root != null && Directory(p.join(root, '.git')).existsSync();
+  }
+
   void _scheduleGitDiff() {
+    if (widget.doc.isDirty || widget.doc.state != SaveState.saved) return;
+    if (!_hasGitRepo) return;
     _gitTimer?.cancel();
     _gitTimer = Timer(const Duration(milliseconds: 500), _refreshGitDiff);
   }
 
   Future<void> _refreshGitDiff() async {
     final root = _ide?.workspace?.root;
-    if (root == null) return;
+    if (root == null || !_hasGitRepo) return;
     final map = await GitService.diffLines(root, widget.doc.path);
     if (!mounted) return;
     setState(() => _gitChanges = map);
@@ -231,23 +271,25 @@ class _CodeViewState extends ConsumerState<CodeView> {
     final lang = widget.doc.language;
     final codeStyle = Tk.code.copyWith(fontSize: s.fontSize);
     final indicator = _indicator;
-    return Stack(
-      key: _stackKey,
-      children: [
-        _editor(ide, s, lang, codeStyle),
-        if (indicator != null)
-          Positioned.fill(
-            child: InlineDiagnostics(
-              notifier: indicator,
-              problems: _problems,
-              stale: _stale,
-              textLeft: () => _gutterOrigin().dx + 1,
-              top: () => _gutterOrigin().dy,
-              fontSize: s.fontSize,
-              repaint: _scroll.horizontalScroller,
+    return RepaintBoundary(
+      child: Stack(
+        key: _stackKey,
+        children: [
+          _editor(ide, s, lang, codeStyle),
+          if (indicator != null)
+            Positioned.fill(
+              child: InlineDiagnostics(
+                notifier: indicator,
+                problems: _problems,
+                stale: _stale,
+                textLeft: () => _gutterOrigin().dx + 1,
+                top: () => _gutterOrigin().dy,
+                fontSize: s.fontSize,
+                repaint: _scroll.horizontalScroller,
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -260,12 +302,12 @@ class _CodeViewState extends ConsumerState<CodeView> {
       autofocus: true,
       readOnly: widget.doc.readOnly,
       wordWrap: s.wordWrap,
-      padding: const EdgeInsets.only(left: 6, right: 12, top: 6, bottom: 120),
+      padding: const EdgeInsets.only(left: 10, right: 16, top: 8, bottom: 120),
       style: CodeEditorStyle(
         fontSize: s.fontSize,
         fontFamily: Tk.codeFont,
         fontFamilyFallback: Tk.codeFallback,
-        fontHeight: 1.5,
+        fontHeight: 1.58,
         textColor: Tk.text,
         hintTextColor: Tk.textFaint,
         backgroundColor: Tk.editor,
@@ -276,7 +318,9 @@ class _CodeViewState extends ConsumerState<CodeView> {
         cursorLineColor: Tk.activeLine,
         chunkIndicatorColor: Tk.textFaint,
         codeTheme: CodeHighlightTheme(
-          languages: lang.mode == null ? const {} : {lang.id: _themeModes[lang.id]!},
+          languages: lang.mode == null || widget.doc.isLargeFile
+              ? const {}
+              : {lang.id: _themeModes[lang.id]!},
           theme: kSyntaxTheme,
         ),
       ),
@@ -291,20 +335,26 @@ class _CodeViewState extends ConsumerState<CodeView> {
             if (mounted) setState(() => _indicator = notifier);
           });
         }
-        return Row(
+        return Container(
           key: _gutterKey,
-          children: [
-            DiagnosticGutter(notifier: notifier, problems: () => _problems, stale: () => _stale),
-            DefaultCodeLineNumber(
-              controller: editing,
-              notifier: notifier,
-              minNumberCount: 3,
-              textStyle: codeStyle.copyWith(color: Tk.textFaint, height: 1.5),
-              focusedTextStyle: codeStyle.copyWith(color: Tk.text, height: 1.5),
-            ),
-            GitGutter(notifier: notifier, changes: () => _gitChanges),
-            DefaultCodeChunkIndicator(width: 18, controller: chunk, notifier: notifier),
-          ],
+          padding: const EdgeInsets.only(right: 4),
+          decoration: BoxDecoration(
+            border: Border(right: BorderSide(color: Tk.border.withValues(alpha: 0.7))),
+          ),
+          child: Row(
+            children: [
+              DiagnosticGutter(notifier: notifier, problems: () => _problems, stale: () => _stale),
+              DefaultCodeLineNumber(
+                controller: editing,
+                notifier: notifier,
+                minNumberCount: 3,
+                textStyle: codeStyle.copyWith(color: Tk.textFaint, height: 1.58),
+                focusedTextStyle: codeStyle.copyWith(color: Tk.text, height: 1.58),
+              ),
+              GitGutter(notifier: notifier, changes: () => _gitChanges),
+              DefaultCodeChunkIndicator(width: 18, controller: chunk, notifier: notifier),
+            ],
+          ),
         );
       },
       findBuilder: (context, controller, readOnly) => FindPanel(controller: controller, readOnly: readOnly),

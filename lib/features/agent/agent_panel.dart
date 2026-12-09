@@ -95,7 +95,6 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildHeader(ide, agent),
-            const Divider(height: 1, color: Tk.border),
             _buildSelectorBar(ide, agent),
             const Divider(height: 1, color: Tk.border),
             Expanded(child: _buildMessages(agent)),
@@ -107,26 +106,18 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
   }
 
   Widget _buildHeader(IdeController ide, AgentController agent) {
-    return SizedBox(
-      height: 34,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 14, right: 6),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text('Agent CLI', style: Tk.ui.copyWith(fontWeight: FontWeight.w600, color: Tk.textStrong)),
-            ),
-            if (agent.busy)
-              IconBtn(icon: Icons.stop_rounded, tooltip: 'Stop', color: Tk.error, onPressed: agent.stop),
-            IconBtn(icon: Icons.delete_outline_rounded, tooltip: 'Clear chat', onPressed: agent.clear),
-            IconBtn(
-              icon: Icons.refresh_rounded,
-              tooltip: 'Re-check installed CLIs',
-              onPressed: () => agent.detectAgents(extraEnv: ide.settings.pathEnv),
-            ),
-          ],
+    return PanelHeader(
+      title: 'Agent CLI',
+      actions: [
+        if (agent.busy)
+          IconBtn(icon: Icons.stop_rounded, tooltip: 'Stop', color: Tk.error, onPressed: agent.stop),
+        IconBtn(icon: Icons.delete_outline_rounded, tooltip: 'Clear chat', onPressed: agent.clear),
+        IconBtn(
+          icon: Icons.refresh_rounded,
+          tooltip: 'Re-check installed CLIs',
+          onPressed: () => agent.detectAgents(extraEnv: ide.settings.pathEnv),
         ),
-      ),
+      ],
     );
   }
 
@@ -181,12 +172,40 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
 
   Widget _buildMessages(AgentController agent) {
     if (agent.messages.isEmpty) {
+      const starters = [
+        ('Explain this file', 'Explain what this file does clearly and concisely.'),
+        ('Find bugs', 'Review this file for potential bugs, edge cases, or performance issues.'),
+        ('Refactor', 'Suggest clean refactoring improvements for this file.'),
+      ];
       return Padding(
         padding: const EdgeInsets.all(14),
-        child: Text(
-          'Ask your CLI agent about this project.\n\n'
-          'Supported out of the box: claude, gemini, codex, aider, or any custom CLI.',
-          style: Tk.uiSmall.copyWith(color: Tk.textMuted, height: 1.5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Ask your CLI agent about this project.\n'
+              'Supported out of the box: claude, gemini, codex, aider, or any custom CLI.',
+              style: Tk.uiSmall.copyWith(color: Tk.textMuted, height: 1.5),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (label, prompt) in starters)
+                  OptionPill(
+                    label: label,
+                    active: false,
+                    onTap: agent.busy
+                        ? () {}
+                        : () {
+                            _input.text = prompt;
+                            _send();
+                          },
+                  ),
+              ],
+            ),
+          ],
         ),
       );
     }
@@ -210,23 +229,10 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
               padding: const EdgeInsets.only(bottom: 6),
               child: Row(
                 children: [
-                  GestureDetector(
+                  OptionPill(
+                    label: '@$activeFileName',
+                    active: _attachActiveFile,
                     onTap: () => setState(() => _attachActiveFile = !_attachActiveFile),
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: _attachActiveFile ? Tk.accent.withValues(alpha: 0.14) : Tk.editor,
-                          borderRadius: Tk.radius,
-                          border: Border.all(color: _attachActiveFile ? Tk.accent : Tk.border),
-                        ),
-                        child: Text(
-                          '@$activeFileName',
-                          style: Tk.uiSmall.copyWith(color: _attachActiveFile ? Tk.accent : Tk.textFaint),
-                        ),
-                      ),
-                    ),
                   ),
                 ],
               ),

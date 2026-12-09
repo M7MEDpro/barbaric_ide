@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:simple_ide/features/welcome/app_mark.dart';
 import 'package:simple_ide/shared/tokens.dart';
+import 'package:simple_ide/shared/widgets.dart';
 
 /**
  * Editor area when a folder is open but no file tab is active.
@@ -11,31 +13,42 @@ class EmptyEditor extends StatelessWidget {
     this.onNewFile,
     this.onQuickOpen,
     this.onCommandPalette,
+    this.onSearch,
+    this.onExtensions,
     this.onSettings,
   });
 
   final VoidCallback? onNewFile;
   final VoidCallback? onQuickOpen;
   final VoidCallback? onCommandPalette;
+  final VoidCallback? onSearch;
+  final VoidCallback? onExtensions;
   final VoidCallback? onSettings;
 
   @override
   Widget build(BuildContext context) {
     final rows = [
       ('Go to File', 'Ctrl+P', onQuickOpen),
+      ('Search in Project', 'Ctrl+Shift+F', onSearch),
       ('Show All Commands', 'Ctrl+Shift+P', onCommandPalette),
       ('New File', 'Ctrl+N', onNewFile),
+      ('Extensions', 'Ctrl+Shift+X', onExtensions),
       ('Run Commands & Settings', 'Ctrl+,', onSettings),
     ];
     return Container(
       color: Tk.editor,
       alignment: Alignment.center,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (label, keys, onTap) in rows)
-            _EmptyActionRow(label: label, keys: keys, onTap: onTap),
-        ],
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Opacity(opacity: 0.25, child: AppMark(size: 42)),
+            const SizedBox(height: 20),
+            for (final (label, keys, onTap) in rows)
+              _EmptyActionRow(label: label, keys: keys, onTap: onTap),
+          ],
+        ),
       ),
     );
   }
@@ -83,7 +96,7 @@ class _EmptyActionRowState extends State<_EmptyActionRow> {
               const SizedBox(width: 14),
               SizedBox(
                 width: 110,
-                child: Text(widget.keys, style: Tk.ui.copyWith(color: Tk.textFaint)),
+                child: Align(alignment: Alignment.centerLeft, child: KeyHint(widget.keys)),
               ),
             ],
           ),

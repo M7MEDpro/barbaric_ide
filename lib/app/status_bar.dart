@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -5,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:simple_ide/app/ide_controller.dart';
 import 'package:simple_ide/app/shell_actions.dart';
 import 'package:simple_ide/features/editor/document.dart';
+import 'package:simple_ide/features/extensions/extension_registry.dart';
 import 'package:simple_ide/features/runner/console_panel.dart';
 import 'package:simple_ide/features/runner/runner.dart';
 import 'package:simple_ide/shared/tokens.dart';
@@ -48,6 +52,37 @@ class StatusBar extends ConsumerWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (ide.workspace != null) ...[
+                      _Seg(
+                        onTap: () => ide.selectSidebar(SidebarTab.extensions),
+                        tooltip: 'Manage project extensions (Ctrl+Shift+X)',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.extension_outlined, size: 12.5, color: Tk.textMuted),
+                            const SizedBox(width: 5),
+                            Text(
+                              '${ide.projectProfile.displayLabel} · ${ide.extensionStates.where((s) => s.active).length} ext',
+                              style: _s,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (ide.isExtensionActive(ExtensionId.flutter))
+                        ListenableBuilder(
+                          listenable: ide.flutter,
+                          builder: (context, _) => _Seg(
+                            onTap: () => ide.selectSidebar(SidebarTab.flutter),
+                            tooltip: 'Flutter Devices & Emulators (Ctrl+Shift+D)',
+                            child: Row(
+                              children: [
+                                const Icon(Icons.devices_rounded, size: 12.5, color: Tk.flutterBlue),
+                                const SizedBox(width: 5),
+                                Text(ide.flutter.selectedDevice?.name ?? 'No device', style: _s.copyWith(color: Tk.text)),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
                     ListenableBuilder(
                       listenable: ide.runner,
                       builder: (context, _) => ide.runner.status == RunStatus.idle
@@ -102,6 +137,7 @@ class StatusBar extends ConsumerWidget {
                           );
                         },
                       ),
+                      _Seg(child: Text('Spaces: ${ide.settings.tabSize}', style: _s)),
                       _Seg(child: Text(doc.lineEnding == '\r\n' ? 'CRLF' : 'LF', style: _s)),
                       _Seg(child: Text('UTF-8', style: _s)),
                       _Seg(child: Text(doc.language.name, style: _s)),
@@ -116,6 +152,7 @@ class StatusBar extends ConsumerWidget {
                         ],
                       ),
                     ),
+                    _MemorySegment(ide: ide),
                     if (ide.workspace != null)
                       _Seg(
                         tooltip: ide.workspace!.root,
@@ -189,5 +226,105 @@ class _SegState extends State<_Seg> {
     );
     if (widget.tooltip != null) w = Tooltip(message: widget.tooltip!, child: w);
     return w;
+  }
+}
+
+class _MemorySegment extends StatefulWidget {
+  const _MemorySegment({required this.ide});
+
+  final IdeController ide;
+
+  @override
+  State<_MemorySegment> createState() => _MemorySegmentState();
+}
+
+class _MemorySegmentState extends State<_MemorySegment> {
+  late int _rssMb = (ProcessInfo.currentRss / (1024 * 1024)).round();
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted) return;
+      final next = (ProcessInfo.currentRss / (1024 * 1024)).round();
+      if (next != _rssMb) setState(() => _rssMb = next);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _showStats() {
+    final ide = widget.ide;
+    final box = context.findRenderObject() as RenderBox?;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+    final position = (box != null && overlay != null)
+        ? RelativeRect.fromRect(
+            Rect.fromPoints(
+              box.localToGlobal(Offset.zero, ancestor: overlay),
+              box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
+            ),
+            Offset.zero & overlay.size,
+          )
+        : const RelativeRect.fromLTRB(900, 600, 12, 28);
+    showMenu<String>(
+      context: context,
+      color: Tk.raised,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(borderRadius: Tk.radiusLg, side: BorderSide(color: Tk.borderStrong)),
+      position: position,
+      items: [
+        PopupMenuItem(
+          enabled: false,
+          height: 28,
+          child: Text('Process RAM: $_rssMb MB', style: Tk.uiSmall.copyWith(color: Tk.textStrong)),
+        ),
+        PopupMenuItem(
+          enabled: false,
+          height: 26,
+          child: Text('Open tabs: ${ide.docs.length}', style: Tk.uiSmall.copyWith(color: Tk.textMuted)),
+        ),
+        PopupMenuItem(
+          enabled: false,
+          height: 26,
+          child: Text(
+            'Cached explorer dirs: ${ide.workspace?.cachedDirCount ?? 0}',
+            style: Tk.uiSmall.copyWith(color: Tk.textMuted),
+          ),
+        ),
+        PopupMenuItem(
+          enabled: false,
+          height: 26,
+          child: Text('Console lines: ${ide.console.lines.length}', style: Tk.uiSmall.copyWith(color: Tk.textMuted)),
+        ),
+        const PopupMenuDivider(height: 8),
+        PopupMenuItem(
+          value: 'trim',
+          height: 30,
+          child: Text('Trim Caches', style: Tk.uiSmall.copyWith(color: Tk.accent, fontWeight: FontWeight.w600)),
+        ),
+      ],
+    ).then((val) {
+      if (val == 'trim') ide.trimResources();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _Seg(
+      onTap: _showStats,
+      tooltip: 'IDE memory usage (click to inspect or trim caches)',
+      child: Row(
+        children: [
+          const Icon(Icons.memory_rounded, size: 12.5, color: Tk.textMuted),
+          const SizedBox(width: 4),
+          Text('$_rssMb MB', style: StatusBar._s),
+        ],
+      ),
+    );
   }
 }

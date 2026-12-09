@@ -10,6 +10,7 @@ class ShellActions {
     required this.newFile,
     required this.quickOpen,
     required this.commandPalette,
+    required this.goToSymbol,
     required this.settings,
     required this.goToLine,
     required this.editorIntent,
@@ -23,6 +24,7 @@ class ShellActions {
   final VoidCallback newFile;
   final VoidCallback quickOpen;
   final VoidCallback commandPalette;
+  final VoidCallback goToSymbol;
   final VoidCallback settings;
   final VoidCallback goToLine;
   final void Function(Intent) editorIntent;

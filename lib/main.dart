@@ -9,12 +9,15 @@ import 'package:simple_ide/shared/tokens.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final ide = IdeController(Settings.load());
-  runApp(SimpleIdeApp(controller: ide));
+  runApp(BarbaricIdeApp(controller: ide));
   ide.restoreSession();
 }
 
-class SimpleIdeApp extends StatelessWidget {
-  const SimpleIdeApp({super.key, required this.controller});
+typedef SimpleIdeApp = BarbaricIdeApp;
+
+class BarbaricIdeApp extends StatelessWidget {
+  const BarbaricIdeApp({super.key, required this.controller});
+
   final IdeController controller;
 
   @override
@@ -22,7 +25,7 @@ class SimpleIdeApp extends StatelessWidget {
     return ProviderScope(
       overrides: [ideProvider.overrideWith((ref) => controller)],
       child: MaterialApp(
-        title: 'SimpleIDE',
+        title: 'Barbaric IDE',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         home: const IdeShell(),

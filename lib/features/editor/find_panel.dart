@@ -35,7 +35,7 @@ class FindPanel extends StatelessWidget implements PreferredSizeWidget {
       child: Container(
         margin: const EdgeInsets.only(top: 4, right: 18),
         padding: const EdgeInsets.all(4),
-        width: 440,
+        constraints: const BoxConstraints(maxWidth: 440),
         decoration: BoxDecoration(
           color: Tk.raised,
           borderRadius: Tk.radiusLg,

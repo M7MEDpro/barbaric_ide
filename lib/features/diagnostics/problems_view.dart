@@ -2,34 +2,50 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
-import 'package:simple_ide/features/runner/console.dart';
-import 'package:simple_ide/features/diagnostics/diagnostics.dart';
 import 'package:simple_ide/app/ide_controller.dart';
-import 'package:simple_ide/shared/tokens.dart';
 import 'package:simple_ide/features/diagnostics/diagnostic_layers.dart';
+import 'package:simple_ide/features/diagnostics/diagnostics.dart';
+import 'package:simple_ide/features/runner/console.dart';
+import 'package:simple_ide/shared/tokens.dart';
 import 'package:simple_ide/shared/widgets.dart';
 
 /**
- * All current problems, grouped by file. Clicking one opens the file at
- * that line.
+ * All current problems, grouped by file, with quick severity filtering.
+ * Clicking one opens the file at that line.
  */
-class ProblemsView extends ConsumerWidget {
+class ProblemsView extends ConsumerStatefulWidget {
   const ProblemsView({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProblemsView> createState() => _ProblemsViewState();
+}
+
+class _ProblemsViewState extends ConsumerState<ProblemsView> {
+  Severity? _filter;
+
+  @override
+  Widget build(BuildContext context) {
     final ide = ref.read(ideProvider);
     final store = ref.watch(diagnosticsProvider);
     if (store.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-        child: Text('No problems in open files.', style: Tk.ui.copyWith(color: Tk.textFaint)),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+        child: Row(
+          children: [
+            const Icon(Icons.check_circle_outline_rounded, size: 15, color: Tk.success),
+            const SizedBox(width: 7),
+            Text('No problems in open files.', style: Tk.ui.copyWith(color: Tk.textMuted)),
+          ],
+        ),
       );
     }
+
     final rows = <Widget>[];
     final root = ide.workspace?.root;
     for (final file in store.files) {
-      final items = store.forFile(file);
+      final allItems = store.forFile(file);
+      final items = _filter == null ? allItems : allItems.where((d) => d.severity == _filter).toList();
+      if (items.isEmpty) continue;
       final stale = store.isStale(file);
       rows.add(_FileRow(
         path: file,
@@ -45,12 +61,50 @@ class ProblemsView extends ConsumerWidget {
         ));
       }
     }
-    return ListView(padding: const EdgeInsets.symmetric(vertical: 4), children: rows);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+          child: Row(
+            children: [
+              OptionPill(
+                label: 'All (${store.errorCount + store.warningCount})',
+                active: _filter == null,
+                onTap: () => setState(() => _filter = null),
+              ),
+              const SizedBox(width: 6),
+              OptionPill(
+                label: 'Errors (${store.errorCount})',
+                active: _filter == Severity.error,
+                onTap: () => setState(() => _filter = _filter == Severity.error ? null : Severity.error),
+              ),
+              const SizedBox(width: 6),
+              OptionPill(
+                label: 'Warnings (${store.warningCount})',
+                active: _filter == Severity.warning,
+                onTap: () => setState(() => _filter = _filter == Severity.warning ? null : Severity.warning),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: rows.isEmpty
+              ? Center(
+                  child: Text('No matching diagnostics', style: Tk.uiSmall.copyWith(color: Tk.textFaint)),
+                )
+              : ListView(padding: const EdgeInsets.only(bottom: 6), children: rows),
+        ),
+      ],
+    );
   }
 }
 
 class _FileRow extends StatelessWidget {
   const _FileRow({required this.path, required this.detail, required this.count, required this.stale});
+
   final String path;
   final String detail;
   final int count;
@@ -68,7 +122,15 @@ class _FileRow extends StatelessWidget {
             const SizedBox(width: 6),
             Text(p.basename(path), style: Tk.ui.copyWith(color: Tk.textStrong)),
             const SizedBox(width: 8),
-            if (detail != '.') Text(detail, style: Tk.uiSmall.copyWith(color: Tk.textFaint)),
+            if (detail != '.')
+              Flexible(
+                child: Text(
+                  detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Tk.uiSmall.copyWith(color: Tk.textFaint),
+                ),
+              ),
             const SizedBox(width: 8),
             Text('$count', style: Tk.uiSmall.copyWith(color: Tk.textMuted)),
             if (stale) ...[
@@ -84,6 +146,7 @@ class _FileRow extends StatelessWidget {
 
 class _ProblemRow extends StatefulWidget {
   const _ProblemRow({required this.d, required this.stale, required this.onTap});
+
   final Diagnostic d;
   final bool stale;
   final VoidCallback onTap;

@@ -86,7 +86,8 @@ SourceLink? parseSourceLink(String text, String cwd, {bool Function(String)? exi
  * this stitches them back into lines per stream and throttles repaints.
  */
 class ConsoleBuffer extends ChangeNotifier {
-  static const maxLines = 10000;
+  static const maxLines = 3000;
+  static const maxLineChars = 4096;
 
   final List<ConsoleLine> lines = [];
   String cwd = Directory.current.path;
@@ -108,13 +109,17 @@ class ConsoleBuffer extends ChangeNotifier {
     for (var i = 0; i < parts.length; i++) {
       final last = i == parts.length - 1;
       if (open != null) {
-        open.text += parts[i];
+        if (open.text.length < maxLineChars) {
+          final room = maxLineChars - open.text.length;
+          open.text += parts[i].length > room ? parts[i].substring(0, room) : parts[i];
+        }
         if (!last) {
           _finish(open);
           open = null;
         }
       } else if (!last || parts[i].isNotEmpty) {
-        final line = ConsoleLine(parts[i], kind);
+        final txt = parts[i].length > maxLineChars ? parts[i].substring(0, maxLineChars) : parts[i];
+        final line = ConsoleLine(txt, kind);
         lines.add(line);
         if (!last) {
           _finish(line);
@@ -171,12 +176,20 @@ class ConsoleBuffer extends ChangeNotifier {
   }
 
   void _trim() {
-    if (lines.length > maxLines + 500) lines.removeRange(0, lines.length - maxLines);
+    if (lines.length > maxLines + 200) lines.removeRange(0, lines.length - maxLines);
   }
 
   void _schedule() {
     if (_notifyTimer?.isActive ?? false) return;
-    _notifyTimer = Timer(const Duration(milliseconds: 16), notifyListeners);
+    _notifyTimer = Timer(const Duration(milliseconds: 32), notifyListeners);
+  }
+
+  void trimMemory() {
+    if (lines.length > 500) {
+      lines.removeRange(0, lines.length - 500);
+      notifyListeners();
+    }
+    _parser = null;
   }
 
   /**

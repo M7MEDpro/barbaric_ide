@@ -75,7 +75,7 @@ class IdePromptsBuilder implements CodeAutocompletePromptsBuilder {
   final String languageId;
   final CodeLineEditingController controller;
 
-  List<String> _docWords = const [];
+  List<(String word, String lower)> _pool = const [];
   DateTime _lastScan = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastLineCount = -1;
 
@@ -89,17 +89,17 @@ class IdePromptsBuilder implements CodeAutocompletePromptsBuilder {
     _lastScan = now;
     _lastLineCount = count;
 
-    final seen = <String>{};
+    final seen = <String>{...?_languageSnippets[languageId]};
     final limit = count < 400 ? count : 400;
     for (var i = 0; i < limit; i++) {
       final text = controller.codeLines[i].text;
       for (final m in _ident.allMatches(text)) {
         seen.add(m.group(0)!);
-        if (seen.length >= 250) break;
+        if (seen.length >= 300) break;
       }
-      if (seen.length >= 250) break;
+      if (seen.length >= 300) break;
     }
-    _docWords = seen.toList(growable: false);
+    _pool = [for (final w in seen) (w, w.toLowerCase())];
   }
 
   @override
@@ -118,20 +118,15 @@ class IdePromptsBuilder implements CodeAutocompletePromptsBuilder {
 
     _refreshDocWordsIfStale();
     final lower = input.toLowerCase();
-    final pool = <String>{
-      ...?_languageSnippets[languageId],
-      ..._docWords,
-    };
 
     final prefixHits = <String>[];
     final containsHits = <String>[];
-    for (final w in pool) {
-      if (w == input) continue;
-      final wl = w.toLowerCase();
+    for (final (word, wl) in _pool) {
+      if (word == input) continue;
       if (wl.startsWith(lower)) {
-        prefixHits.add(w);
+        prefixHits.add(word);
       } else if (wl.contains(lower)) {
-        containsHits.add(w);
+        containsHits.add(word);
       }
     }
     prefixHits.sort((a, b) => a.length.compareTo(b.length));

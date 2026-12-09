@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:simple_ide/shared/tokens.dart';
 
 /**
- * The SimpleIDE mark: a play triangle set inside a pair of code brackets.
+ * The Barbaric IDE mark: a play triangle set inside a pair of code brackets.
  */
 class AppMark extends StatelessWidget {
   const AppMark({super.key, this.size = 18});

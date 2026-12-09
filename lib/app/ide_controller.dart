@@ -10,7 +10,12 @@ import 'package:simple_ide/features/runner/build_tools.dart';
 import 'package:simple_ide/features/runner/console.dart';
 import 'package:simple_ide/features/agent/agent_service.dart';
 import 'package:simple_ide/features/diagnostics/diagnostics.dart';
+import 'package:simple_ide/features/editor/code_formatter.dart';
 import 'package:simple_ide/features/editor/document.dart';
+import 'package:simple_ide/features/editor/line_actions.dart';
+import 'package:simple_ide/features/extensions/extension_registry.dart';
+import 'package:simple_ide/features/extensions/flutter_service.dart';
+import 'package:simple_ide/features/extensions/project_profile.dart';
 import 'package:simple_ide/features/project/project_config.dart';
 import 'package:simple_ide/features/runner/runner.dart';
 import 'package:simple_ide/features/settings/settings.dart';
@@ -18,7 +23,7 @@ import 'package:simple_ide/features/explorer/workspace.dart';
 
 enum BottomTab { console, problems }
 
-enum SidebarTab { explorer, search, git, agent }
+enum SidebarTab { explorer, search, git, agent, extensions, flutter }
 
 class Notice {
   Notice(this.message, {this.error = false});
@@ -70,6 +75,7 @@ class IdeController extends ChangeNotifier {
   /** Problems from the last run and from syntax checks after each save. */
   final DiagnosticsStore diagnostics = DiagnosticsStore();
   final AgentController agent = AgentController();
+  final FlutterController flutter = FlutterController();
   final SyntaxChecker _checker = SyntaxChecker();
   late final Runner runner;
   final ValueNotifier<Notice?> notice = ValueNotifier(null);
@@ -85,9 +91,13 @@ class IdeController extends ChangeNotifier {
   final ValueNotifier<int> focusEditorRequest = ValueNotifier(0);
 
   Workspace? workspace;
+  ProjectProfile _rootProfile = const ProjectProfile.generic();
+  ProjectProfile projectProfile = const ProjectProfile.generic();
+  List<BuildTask> _rootBuildTasks = const [];
   List<BuildTask> buildTasks = const [];
   ProjectRunConfig projectConfig = const ProjectRunConfig();
   final List<EditorDocument> docs = [];
+  final List<String> _closedTabHistory = [];
   int _active = -1;
   final Map<EditorDocument, Timer> _saveTimers = {};
   Timer? _persistTimer;
@@ -118,7 +128,6 @@ class IdeController extends ChangeNotifier {
     final ws = Workspace(p.normalize(path));
     ws.onFilesChanged = _onDiskChange;
     workspace = ws;
-    buildTasks = detectBuildTasks(ws.root);
     projectConfig = ProjectRunConfig.load(ws.root);
     shellCwd = ws.root;
     console.cwd = ws.root;
@@ -132,6 +141,7 @@ class IdeController extends ChangeNotifier {
       final idx = docs.indexWhere((d) => d.path == settings.lastActiveFile);
       if (idx >= 0) _active = idx;
     }
+    refreshProjectProfile(rescanDisk: true);
     _persistNow();
     notifyListeners();
   }
@@ -147,8 +157,14 @@ class IdeController extends ChangeNotifier {
     _active = -1;
     workspace?.dispose();
     workspace = null;
+    _rootProfile = const ProjectProfile.generic();
+    projectProfile = const ProjectProfile.generic();
+    _rootBuildTasks = const [];
     buildTasks = const [];
     projectConfig = const ProjectRunConfig();
+    _closedTabHistory.clear();
+    flutter.clear();
+    if (sidebarTab == SidebarTab.flutter) sidebarTab = SidebarTab.explorer;
     settings.lastFolder = null;
     _persistNow();
     notifyListeners();
@@ -207,6 +223,7 @@ class IdeController extends ChangeNotifier {
     _active = idx;
     final doc = docs[idx];
     if (line != null) revealLine(doc, line, column ?? 1);
+    refreshProjectProfile(probeFlutter: false);
     if (persist) _persist();
     notifyListeners();
     focusEditorRequest.value++;
@@ -245,9 +262,16 @@ class IdeController extends ChangeNotifier {
   void activate(int index) {
     if (index < 0 || index >= docs.length || index == _active) return;
     _active = index;
+    refreshProjectProfile(probeFlutter: false);
     _persist();
     notifyListeners();
     focusEditorRequest.value++;
+  }
+
+  void activateTabByNumber(int oneBased) {
+    if (docs.isEmpty) return;
+    final target = oneBased == 9 ? docs.length - 1 : oneBased - 1;
+    if (target >= 0 && target < docs.length) activate(target);
   }
 
   void cycleTabs(int delta) {
@@ -283,11 +307,26 @@ class IdeController extends ChangeNotifier {
       }
     }
     docs.removeAt(index);
+    _closedTabHistory.removeWhere((p0) => p.equals(p0, doc.path));
+    _closedTabHistory.add(doc.path);
+    if (_closedTabHistory.length > 20) _closedTabHistory.removeAt(0);
     _disposeDoc(doc);
     if (_active >= docs.length) _active = docs.length - 1;
     if (index < _active) _active--;
+    refreshProjectProfile(probeFlutter: false);
     _persist();
     notifyListeners();
+  }
+
+  Future<void> reopenClosedTab() async {
+    while (_closedTabHistory.isNotEmpty) {
+      final path = _closedTabHistory.removeLast();
+      if (File(path).existsSync()) {
+        await openFile(path);
+        return;
+      }
+    }
+    notify('No recently closed tab to reopen.');
   }
 
   Future<void> closeWhere(bool Function(EditorDocument d) test) async {
@@ -342,9 +381,89 @@ class IdeController extends ChangeNotifier {
 
   int get dirtyCount => docs.where((d) => d.isDirty).length;
 
+  // --- Extensions & Adaptive Tooling --------------------------------------
+
+  List<ExtensionState> get extensionStates {
+    final disabled = settings.disabledExtensions.toSet();
+    return [
+      for (final ext in builtInExtensions)
+        ExtensionState(
+          extension: ext,
+          compatible: workspace != null && ext.matches(projectProfile),
+          userDisabled: disabled.contains(ext.id.name),
+        ),
+    ];
+  }
+
+  bool isExtensionActive(ExtensionId id) =>
+      extensionStates.any((s) => s.extension.id == id && s.active);
+
+  void toggleExtension(ExtensionId id) {
+    final key = id.name;
+    if (settings.disabledExtensions.contains(key)) {
+      settings.disabledExtensions.remove(key);
+    } else {
+      settings.disabledExtensions.add(key);
+    }
+    refreshProjectProfile(probeFlutter: id == ExtensionId.flutter);
+    _persist();
+    notifyListeners();
+  }
+
+  void refreshProjectProfile({bool probeFlutter = true, bool rescanDisk = false}) {
+    final ws = workspace;
+    if (ws == null) {
+      _rootProfile = const ProjectProfile.generic();
+      projectProfile = const ProjectProfile.generic();
+      _rootBuildTasks = const [];
+      buildTasks = const [];
+      flutter.clear();
+      if (sidebarTab == SidebarTab.flutter) sidebarTab = SidebarTab.explorer;
+      return;
+    }
+
+    if (rescanDisk || _rootProfile.primaryKind == ProjectKind.generic && _rootProfile.kinds.isEmpty) {
+      _rootProfile = ProjectProfile.detect(ws.root);
+      _rootBuildTasks = detectBuildTasks(ws.root);
+    }
+    projectProfile = _rootProfile.withActiveFile(active?.path);
+
+    final combined = <BuildTask>[..._rootBuildTasks];
+    final seen = combined.map((t) => t.command).toSet();
+    for (final st in extensionStates) {
+      if (!st.active) continue;
+      for (final t in st.extension.tasksBuilder(projectProfile, ws.root)) {
+        if (seen.add(t.command)) combined.add(t);
+      }
+    }
+    buildTasks = combined;
+
+    if (!isExtensionActive(ExtensionId.flutter)) {
+      flutter.clear();
+      if (sidebarTab == SidebarTab.flutter) sidebarTab = SidebarTab.explorer;
+    } else if (probeFlutter && flutter.devices.isEmpty && !flutter.loading) {
+      unawaited(flutter.refresh(extraEnv: settings.pathEnv));
+    }
+  }
+
+  void trimResources() {
+    workspace?.trimCache();
+    console.trimMemory();
+    notify('Trimmed workspace and console caches');
+  }
+
   // --- Run -----------------------------------------------------------------
 
-  Map<String, String> get _runEnv => {...settings.pathEnv, ...projectConfig.env};
+  Map<String, String> get _runEnv {
+    final base = <String, String>{...settings.pathEnv, ...projectConfig.env};
+    final venv = projectProfile.pythonVenvPath;
+    if (venv != null && isExtensionActive(ExtensionId.python)) {
+      final sep = Platform.isWindows ? ';' : ':';
+      final current = base['PATH'] ?? Platform.environment['PATH'] ?? '';
+      base['PATH'] = current.isEmpty ? venv : '$venv$sep$current';
+    }
+    return base;
+  }
 
   Future<void> saveProjectConfig(ProjectRunConfig cfg) async {
     final ws = workspace;
@@ -355,9 +474,110 @@ class IdeController extends ChangeNotifier {
   }
 
   /**
+   * Launches the open Flutter project on the selected device/emulator in
+   * interactive mode so Hot Reload (`r`) and Hot Restart (`R`) work live.
+   */
+  Future<void> runFlutterApp() async {
+    final ws = workspace;
+    if (ws == null) return;
+    if (!await saveAll()) {
+      console.writeln('Run cancelled: some files could not be saved.', LineKind.failure);
+      return;
+    }
+    showConsole();
+    bottomTab.value = BottomTab.console;
+    focusConsoleRequest.value++;
+    if (settings.clearConsoleOnRun) console.clear();
+
+    final deviceId = flutter.selectedDevice?.id;
+    final cmd = deviceId != null ? 'flutter run -d "$deviceId"' : 'flutter run';
+    console.writeln('Flutter: Launching on ${flutter.selectedDevice?.name ?? 'default device'}', LineKind.system);
+    console.writeln('> $cmd', LineKind.system);
+    await runner.runShell(cmd, projectConfig.resolveCwd(ws.root), extraEnv: _runEnv, flutterRun: true);
+  }
+
+  Future<void> flutterHotReload() async {
+    if (!runner.isFlutterRun || !runner.acceptsInput) {
+      notify('Start a Flutter app first to Hot Reload.');
+      return;
+    }
+    await saveAll();
+    runner.sendRawKey('r', echoLabel: '⚡ Performing Hot Reload…');
+  }
+
+  Future<void> flutterHotRestart() async {
+    if (!runner.isFlutterRun || !runner.acceptsInput) {
+      notify('Start a Flutter app first to Hot Restart.');
+      return;
+    }
+    await saveAll();
+    runner.sendRawKey('R', echoLabel: '↻ Performing Hot Restart…');
+  }
+
+  String? findCppSibling(String filePath) {
+    final ext = p.extension(filePath).toLowerCase();
+    const headers = {'.h', '.hpp', '.hh', '.hxx'};
+    const sources = {'.cpp', '.cc', '.cxx', '.c'};
+    final candidates = headers.contains(ext)
+        ? sources
+        : (sources.contains(ext) ? headers : const <String>{});
+    if (candidates.isEmpty) return null;
+    final dir = p.dirname(filePath);
+    final stem = p.basenameWithoutExtension(filePath);
+    for (final targetExt in candidates) {
+      final f = File(p.join(dir, '$stem$targetExt'));
+      if (f.existsSync()) return f.path;
+    }
+    return null;
+  }
+
+  Future<void> switchCppHeaderSource() async {
+    final d = active;
+    if (d == null) return;
+    final sibling = findCppSibling(d.path);
+    if (sibling == null) {
+      notify('No matching header/source file found next to ${d.name}.');
+      return;
+    }
+    await openFile(sibling);
+  }
+
+  Future<void> formatActive() async {
+    final d = active;
+    if (d == null || d.binary || d.readOnly) {
+      notify('Open an editable file to format it.');
+      return;
+    }
+    final saved = await d.save(force: true);
+    if (!saved) {
+      notify('Could not save ${d.name} before formatting.', error: true);
+      return;
+    }
+    final res = await CodeFormatter.formatFile(d.path, extraEnv: _runEnv);
+    if (res.ok) {
+      await d.reloadIfClean();
+      notify(res.message);
+    } else {
+      notify(res.message, error: true);
+    }
+  }
+
+  void moveActiveLine(int delta) {
+    final d = active;
+    if (d == null || d.binary || d.readOnly) return;
+    moveLine(d.controller, delta);
+  }
+
+  void duplicateActiveLine() {
+    final d = active;
+    if (d == null || d.binary || d.readOnly) return;
+    duplicateLine(d.controller);
+  }
+
+  /**
    * One-click run: flush all buffers to disk, then run the project's custom
-   * command if configured, or hand the active file to its external compiler
-   * or interpreter.
+   * command if configured, launch Flutter if the Flutter extension is active,
+   * or hand the active file to its external compiler or interpreter.
    */
   Future<void> runActive() async {
     final customRun = projectConfig.runCommand?.trim();
@@ -377,11 +597,20 @@ class IdeController extends ChangeNotifier {
     }
 
     final d = active;
+    final ws = workspace;
+    final ext = d == null ? '' : p.extension(d.path).toLowerCase();
+    if (ws != null &&
+        isExtensionActive(ExtensionId.flutter) &&
+        (d == null || (p.isWithin(ws.root, d.path) && ext == '.dart' && !settings.runOverrides.containsKey(ext)))) {
+      await runFlutterApp();
+      return;
+    }
+
     if (d == null) {
       notify('Open a file to run it.');
       return;
     }
-    if (!d.language.runnable && !settings.runOverrides.containsKey(p.extension(d.path).toLowerCase())) {
+    if (!d.language.runnable && !settings.runOverrides.containsKey(ext)) {
       notify('${d.language.name} files have no run command. Add one in Settings.');
       return;
     }
@@ -640,6 +869,7 @@ class IdeController extends ChangeNotifier {
       t.cancel();
     }
     workspace?.dispose();
+    flutter.dispose();
     agent.dispose();
     runner.dispose();
     diagnostics.dispose();
