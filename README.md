@@ -97,8 +97,9 @@ test/
   widget_test.dart      Widget and layout overflow tests
 ```
 
-## Project Report
+## Project Report & Demo
 
-The written project report (including system architecture, OS concepts, verification summary, and team members) is available in:
+The written project report (including layered architecture, sequence, diagnostics, and toolchain installer diagrams, OS concepts, verification summary, and team members) and walkthrough demo are available in:
 - [Barbaric_IDE_Project_Report.docx](docs/Barbaric_IDE_Project_Report.docx)
 - [Barbaric_IDE_Project_Report.pdf](docs/Barbaric_IDE_Project_Report.pdf)
+- [Barbaric_IDE_Demo.mp4](docs/Barbaric_IDE_Demo.mp4)

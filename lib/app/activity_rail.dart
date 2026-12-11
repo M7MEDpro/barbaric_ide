@@ -40,15 +40,10 @@ class ActivityRail extends ConsumerWidget {
                     onTap: hasWs ? () => ide.selectSidebar(SidebarTab.explorer) : actions.openFolder,
                   ),
                   _RailItem(
-                    icon: Icons.manage_search_rounded,
+                    icon: Icons.search_rounded,
                     tooltip: 'Search in project (Ctrl+Shift+F)',
                     active: hasWs && ide.settings.sidebarVisible && ide.sidebarTab == SidebarTab.search,
                     onTap: hasWs ? () => ide.selectSidebar(SidebarTab.search) : null,
-                  ),
-                  _RailItem(
-                    icon: Icons.search_rounded,
-                    tooltip: 'Go to file (Ctrl+P)',
-                    onTap: hasWs ? actions.quickOpen : null,
                   ),
                   _RailItem(
                     icon: Icons.call_split_rounded,
