@@ -14,11 +14,11 @@ Extensions activate automatically based on your workspace files and active langu
 - **Java / Rust / Go**: Gradle, Maven, Cargo, and Go module tasks.
 
 ### Code Editor
-- **Syntax highlighting & folding**: 20+ languages via `re_editor` and `re_highlight`, JetBrains Mono typography, line numbers, code folding, zoom (`Ctrl+=` / `Ctrl+-` / `Ctrl+0`), and word wrap (`Alt+Z`). Automatic plain-text fallback for files > 256 KB.
+- **Syntax highlighting & folding**: 20+ languages via `re_editor` and `re_highlight`, non-ligature `Cascadia Mono` typography, line numbers, code folding, zoom (`Ctrl+=` / `Ctrl+-` / `Ctrl+0`), and word wrap (`Alt+Z`). Automatic plain-text fallback for files > 256 KB.
 - **Code suggestions**: Context-aware autocomplete combining language snippets and identifiers from the active buffer.
-- **Inline diagnostics & Problems filter**: Real-time syntax checks and compiler error/warning squiggles with gutter markers and an interactive **Problems** tab (`All`, `Errors`, `Warnings`).
+- **Inline diagnostics & Problems filter**: Real-time syntax checks (C, C++, Python, JavaScript, Dart) and compiler error/warning squiggles with gutter markers, **Next/Previous Problem (`F8` / `Shift+F8`)**, and an interactive **Problems** tab (`All`, `Errors`, `Warnings`).
 - **Git gutter diff**: Live vertical indicators in the line-number gutter showing added, modified, and deleted lines relative to `HEAD`.
-- **Developer editing actions**: Symbol Outline & **Go to Symbol (`Ctrl+Shift+O` / `@`)**, **Format Document (`Shift+Alt+F`)**, **Move Line (`Alt+Up`/`Alt+Down`)**, **Duplicate Line (`Shift+Alt+Down`)**, Find & Replace (`Ctrl+F` / `Ctrl+H`), Go to Line (`Ctrl+G`), and Toggle Line Comment (`Ctrl+/`).
+- **Developer editing actions**: Symbol Outline & **Go to Symbol (`Ctrl+Shift+O` / `@`)**, **Navigate Back/Forward (`Alt+Left` / `Alt+Right`)**, **Format Document (`Shift+Alt+F`)**, **Move/Duplicate/Delete Line (`Alt+Up`/`Alt+Down`, `Shift+Alt+Down`, `Ctrl+Shift+K`)**, Find & Replace (`Ctrl+F` / `Ctrl+H`), Go to Line (`Ctrl+G`), and Toggle Line Comment (`Ctrl+/`).
 
 ### Project Search & Navigation
 - **Global search & replace (`Ctrl+Shift+F`)**: Background-isolate workspace search with case-sensitive toggle (`Aa`), grouped results, click-to-jump, and **Replace All**.
@@ -38,7 +38,7 @@ Extensions activate automatically based on your workspace files and active langu
 - **Live Resource Monitor**: Status bar RAM readout with one-click cache trimming (**Trim Caches**).
 
 ### Source Control & Agent CLI
-- **Source Control (`Ctrl+Shift+G`)**: Branch & working-tree status, stage/unstage, commit, commit & push, pull/push, remote `origin` setup, and GitHub browser link.
+- **Source Control (`Ctrl+Shift+G`)**: Branch & working-tree status, in-IDE unified **diff preview**, **discard changes**, stage/unstage, commit, commit & push, pull/push, remote `origin` setup, and GitHub browser link.
 - **Agent CLI Chat (`Ctrl+Shift+A`)**: Side-panel chat for local CLI coding agents (`claude`, `gemini`, `codex`, `aider`, or custom CLI) with active-file context attachment and quick starter prompts.
 
 ## Default Run Commands

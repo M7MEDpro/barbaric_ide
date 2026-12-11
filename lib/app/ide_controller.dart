@@ -98,6 +98,9 @@ class IdeController extends ChangeNotifier {
   ProjectRunConfig projectConfig = const ProjectRunConfig();
   final List<EditorDocument> docs = [];
   final List<String> _closedTabHistory = [];
+  final List<({String path, int line, int column})> _navHistory = [];
+  int _navIndex = -1;
+  bool _navigating = false;
   int _active = -1;
   final Map<EditorDocument, Timer> _saveTimers = {};
   Timer? _persistTimer;
@@ -105,6 +108,8 @@ class IdeController extends ChangeNotifier {
 
   EditorDocument? get active => _active >= 0 && _active < docs.length ? docs[_active] : null;
   int get activeIndex => _active;
+  bool get canNavigateBack => _navIndex > 0;
+  bool get canNavigateForward => _navIndex >= 0 && _navIndex < _navHistory.length - 1;
 
   // --- Workspace -----------------------------------------------------------
 
@@ -123,6 +128,8 @@ class IdeController extends ChangeNotifier {
       _disposeDoc(d);
     }
     docs.clear();
+    _navHistory.clear();
+    _navIndex = -1;
     _active = -1;
     workspace?.dispose();
     final ws = Workspace(p.normalize(path));
@@ -154,6 +161,8 @@ class IdeController extends ChangeNotifier {
       _disposeDoc(d);
     }
     docs.clear();
+    _navHistory.clear();
+    _navIndex = -1;
     _active = -1;
     workspace?.dispose();
     workspace = null;
@@ -163,6 +172,8 @@ class IdeController extends ChangeNotifier {
     buildTasks = const [];
     projectConfig = const ProjectRunConfig();
     _closedTabHistory.clear();
+    _navHistory.clear();
+    _navIndex = -1;
     flutter.clear();
     if (sidebarTab == SidebarTab.flutter) sidebarTab = SidebarTab.explorer;
     settings.lastFolder = null;
@@ -191,6 +202,119 @@ class IdeController extends ChangeNotifier {
 
   // --- Documents -----------------------------------------------------------
 
+  void _pushNavEntry(String path, int line, int column) {
+    if (_navIndex < _navHistory.length - 1) {
+      _navHistory.removeRange(_navIndex + 1, _navHistory.length);
+    }
+    if (_navHistory.isNotEmpty) {
+      final last = _navHistory.last;
+      if (p.equals(last.path, path) && (last.line - line).abs() <= 2) {
+        _navHistory[_navHistory.length - 1] = (path: path, line: line, column: column);
+        _navIndex = _navHistory.length - 1;
+        return;
+      }
+    }
+    _navHistory.add((path: path, line: line, column: column));
+    if (_navHistory.length > 50) _navHistory.removeAt(0);
+    _navIndex = _navHistory.length - 1;
+  }
+
+  void _recordLocation() {
+    final cur = active;
+    if (cur == null || cur.binary) return;
+    final sel = cur.controller.selection;
+    _pushNavEntry(cur.path, sel.extentIndex + 1, sel.extentOffset + 1);
+  }
+
+  /**
+   * Navigates backward in the editor location history.
+   */
+  Future<void> navigateBack() async {
+    if (_navIndex <= 0) return;
+    final cur = active;
+    if (cur != null && !cur.binary && _navIndex == _navHistory.length - 1) {
+      final sel = cur.controller.selection;
+      final line = sel.extentIndex + 1;
+      final tail = _navHistory[_navIndex];
+      if (!p.equals(tail.path, cur.path) || (tail.line - line).abs() > 2) {
+        _pushNavEntry(cur.path, line, sel.extentOffset + 1);
+      }
+    }
+    _navIndex--;
+    final target = _navHistory[_navIndex];
+    _navigating = true;
+    try {
+      await openFile(target.path, line: target.line, column: target.column);
+    } finally {
+      _navigating = false;
+    }
+    notifyListeners();
+  }
+
+  /**
+   * Navigates forward in the editor location history.
+   */
+  Future<void> navigateForward() async {
+    if (!canNavigateForward) return;
+    _navIndex++;
+    final target = _navHistory[_navIndex];
+    _navigating = true;
+    try {
+      await openFile(target.path, line: target.line, column: target.column);
+    } finally {
+      _navigating = false;
+    }
+    notifyListeners();
+  }
+
+  /**
+   * Jumps to the next (`delta > 0`) or previous (`delta < 0`) diagnostic in the
+   * active file, or across files with problems when the active file is clean.
+   *
+   * @param delta direction (+1 for next, -1 for previous)
+   */
+  Future<void> jumpToDiagnostic(int delta) async {
+    if (diagnostics.isEmpty) {
+      notify('No problems found.');
+      return;
+    }
+    final cur = active;
+    if (cur != null) {
+      final list = diagnostics.forFile(cur.path);
+      if (list.isNotEmpty) {
+        final sel = cur.controller.selection;
+        final curLine = sel.extentIndex + 1;
+        final curCol = sel.extentOffset + 1;
+        Diagnostic? target;
+        if (delta >= 0) {
+          for (final d in list) {
+            if (d.line > curLine || (d.line == curLine && d.column > curCol)) {
+              target = d;
+              break;
+            }
+          }
+          target ??= list.first;
+        } else {
+          for (final d in list.reversed) {
+            if (d.line < curLine || (d.line == curLine && d.column < curCol)) {
+              target = d;
+              break;
+            }
+          }
+          target ??= list.last;
+        }
+        await openFile(target.path, line: target.line, column: target.column);
+        return;
+      }
+    }
+    final files = diagnostics.files;
+    if (files.isEmpty) return;
+    final list = diagnostics.forFile(delta >= 0 ? files.first : files.last);
+    if (list.isEmpty) return;
+    final target = delta >= 0 ? list.first : list.last;
+    await openFile(target.path, line: target.line, column: target.column);
+  }
+
   /**
    * Opens a file in a tab, or switches to its tab if already open.
    *
@@ -202,6 +326,10 @@ class IdeController extends ChangeNotifier {
    */
   Future<EditorDocument?> openFile(String path, {int? line, int? column, bool persist = true}) async {
     var idx = docs.indexWhere((d) => p.equals(d.path, path));
+    final switchingOrJumping = idx != _active || line != null;
+    if (!_navigating && persist && switchingOrJumping) {
+      _recordLocation();
+    }
     if (idx < 0) {
       final EditorDocument doc;
       try {
@@ -223,6 +351,10 @@ class IdeController extends ChangeNotifier {
     _active = idx;
     final doc = docs[idx];
     if (line != null) revealLine(doc, line, column ?? 1);
+    if (!_navigating && persist && !doc.binary) {
+      final sel = doc.controller.selection;
+      _pushNavEntry(doc.path, line ?? (sel.extentIndex + 1), column ?? (sel.extentOffset + 1));
+    }
     refreshProjectProfile(probeFlutter: false);
     if (persist) _persist();
     notifyListeners();
@@ -261,7 +393,13 @@ class IdeController extends ChangeNotifier {
 
   void activate(int index) {
     if (index < 0 || index >= docs.length || index == _active) return;
+    if (!_navigating) _recordLocation();
     _active = index;
+    final doc = docs[index];
+    if (!_navigating && !doc.binary) {
+      final sel = doc.controller.selection;
+      _pushNavEntry(doc.path, sel.extentIndex + 1, sel.extentOffset + 1);
+    }
     refreshProjectProfile(probeFlutter: false);
     _persist();
     notifyListeners();
@@ -572,6 +710,15 @@ class IdeController extends ChangeNotifier {
     final d = active;
     if (d == null || d.binary || d.readOnly) return;
     duplicateLine(d.controller);
+  }
+
+  /**
+   * Deletes the current line in the active editor buffer.
+   */
+  void deleteActiveLine() {
+    final d = active;
+    if (d == null || d.binary || d.readOnly) return;
+    deleteLine(d.controller);
   }
 
   /**

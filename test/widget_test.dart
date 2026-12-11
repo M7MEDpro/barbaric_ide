@@ -21,6 +21,7 @@ void main() {
     expect(find.text('New Project…'), findsOneWidget);
     expect(find.text('Open Folder…'), findsOneWidget);
     expect(find.text('Console'), findsNothing);
+    expect(find.text('Fast desktop editor · Adaptive language tooling'), findsNothing);
     // Let toolchain probes time out in fake time.
     await tester.pump(const Duration(seconds: 8));
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));

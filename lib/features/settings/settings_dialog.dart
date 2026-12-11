@@ -11,6 +11,10 @@ import 'package:simple_ide/shared/widgets.dart';
 
 const _runnableExts = ['.c', '.cpp', '.py', '.java', '.js', '.ts', '.dart', '.go', '.rs', '.bat', '.ps1', '.sh'];
 
+/**
+ * Opens the Settings modal for editor, auto-save, console, extra PATH, and
+ * per-extension run command overrides.
+ */
 Future<void> showSettings(BuildContext context) {
   return showDialog(
     context: context,

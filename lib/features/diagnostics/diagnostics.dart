@@ -92,6 +92,19 @@ class DiagnosticParser {
       );
     }
 
+    if (line.startsWith('ERROR|') || line.startsWith('WARNING|') || line.startsWith('INFO|')) {
+      final parts = line.split('|');
+      if (parts.length >= 8) {
+        final sev = switch (parts[0]) {
+          'ERROR' => Severity.error,
+          'WARNING' => Severity.warning,
+          _ => Severity.note,
+        };
+        final parsed = make(parts[3], parts[4], parts[5], sev, parts.sublist(7).join('|'));
+        if (parsed != null) return parsed;
+      }
+    }
+
     var m = _gcc.firstMatch(line);
     if (m != null) return make(m[1]!, m[2]!, m[3], _sev(m[4]!), m[5]!);
 
@@ -284,6 +297,8 @@ class SyntaxChecker {
         return ['python', '-c', "import sys;compile(open(sys.argv[1],encoding='utf-8').read(),sys.argv[1],'exec')", path];
       case 'javascript':
         return ['node', '--check', path];
+      case 'dart':
+        return ['dart', 'analyze', '--format=machine', path];
       default:
         return null;
     }

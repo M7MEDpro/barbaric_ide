@@ -162,6 +162,44 @@ class GitService {
 
   static Future<GitResult> pull(String root) => _execResult(['pull'], root, okMsg: 'Pulled from origin');
 
+  /**
+   * Discards unstaged working-tree edits for [path] using `git checkout --`.
+   */
+  static Future<GitResult> discard(String root, String path) =>
+      _execResult(['checkout', '--', path], root, okMsg: 'Discarded changes');
+
+  /**
+   * Returns a unified diff string for [path] inside [root]. Untracked files
+   * are rendered as an added-file preview up to 256 KB.
+   */
+  static Future<String> fileDiff(String root, String path, {bool staged = false, bool untracked = false}) async {
+    if (untracked) {
+      final f = File(path);
+      if (!f.existsSync()) return 'File does not exist.';
+      final len = await f.length();
+      if (len > 256 * 1024) return 'Untracked file is larger than 256 KB (${(len / 1024).round()} KB).';
+      final content = await f.readAsString();
+      final rel = p.relative(path, from: root).replaceAll('\\', '/');
+      final lines = content.replaceAll('\r\n', '\n').split('\n');
+      final buf = StringBuffer('+++ b/$rel\n');
+      for (final l in lines) {
+        buf.writeln('+$l');
+      }
+      return buf.toString().trimRight();
+    }
+
+    Future<String> runDiff(bool cached) async {
+      final args = ['diff', '--no-color', if (cached) '--cached', '--', path];
+      final r = await _run(args, root);
+      if (r == null || r.exitCode != 0) return '';
+      return r.stdout.toString().trimRight();
+    }
+
+    var out = await runDiff(staged);
+    if (out.isEmpty && !staged) out = await runDiff(true);
+    return out.isEmpty ? 'No diff available.' : out;
+  }
+
   static Future<GitResult> setOrigin(String root, String url) async {
     final existing = await _run(['remote', 'get-url', 'origin'], root);
     final args = existing != null && existing.exitCode == 0

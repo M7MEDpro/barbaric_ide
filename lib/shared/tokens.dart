@@ -39,8 +39,8 @@ abstract final class Tk {
   // Type.
   static const uiFont = 'Segoe UI Variable Text';
   static const uiFallback = ['Segoe UI', 'Arial'];
-  static const codeFont = 'JetBrains Mono';
-  static const codeFallback = ['Cascadia Code', 'Cascadia Mono', 'Fira Code', 'Consolas', 'Courier New'];
+  static const codeFont = 'Cascadia Mono';
+  static const codeFallback = ['JetBrains Mono NL', 'Consolas', 'Courier New'];
 
   static const ui = TextStyle(
     fontFamily: uiFont,

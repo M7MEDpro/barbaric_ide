@@ -21,7 +21,7 @@ Future<void> showNewProjectDialog(BuildContext context, IdeController ide) async
   final result = await showDialog<({String projectDir, String? entryPath})>(
     context: context,
     barrierColor: Colors.black45,
-    builder: (ctx) => _NewProjectDialog(initialParent: initialParent),
+    builder: (ctx) => _NewProjectDialog(initialParent: initialParent, extraPath: ide.settings.extraPath),
   );
   if (result == null) return;
   ide.updateSettings((s) => s.lastProjectDir = p.dirname(result.projectDir));
@@ -30,9 +30,10 @@ Future<void> showNewProjectDialog(BuildContext context, IdeController ide) async
 }
 
 class _NewProjectDialog extends StatefulWidget {
-  const _NewProjectDialog({required this.initialParent});
+  const _NewProjectDialog({required this.initialParent, this.extraPath = const []});
 
   final String initialParent;
+  final List<String> extraPath;
 
   @override
   State<_NewProjectDialog> createState() => _NewProjectDialogState();
@@ -41,7 +42,7 @@ class _NewProjectDialog extends StatefulWidget {
 class _NewProjectDialogState extends State<_NewProjectDialog> {
   late final TextEditingController _name;
   late final TextEditingController _location;
-  late final Future<List<Toolchain>> _tools = detectToolchains();
+  late final Future<List<Toolchain>> _tools = detectToolchains(extraPath: widget.extraPath);
   ProjectTemplate _selected = projectTemplates.first;
   String _buildTool = projectTemplates.first.buildTools.first;
   bool _createSample = true;

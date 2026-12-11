@@ -153,6 +153,11 @@ class _IdeShellState extends ConsumerState<IdeShell> {
       PaletteCommand('Move line up', () => i.moveActiveLine(-1), shortcut: 'Alt+Up', group: 'Edit'),
       PaletteCommand('Move line down', () => i.moveActiveLine(1), shortcut: 'Alt+Down', group: 'Edit'),
       PaletteCommand('Duplicate line', i.duplicateActiveLine, shortcut: 'Shift+Alt+Down', group: 'Edit'),
+      PaletteCommand('Delete line', i.deleteActiveLine, shortcut: 'Ctrl+Shift+K', group: 'Edit'),
+      PaletteCommand('Next problem', () => i.jumpToDiagnostic(1), shortcut: 'F8', group: 'Edit'),
+      PaletteCommand('Previous problem', () => i.jumpToDiagnostic(-1), shortcut: 'Shift+F8', group: 'Edit'),
+      PaletteCommand('Navigate back', i.navigateBack, shortcut: 'Alt+Left', group: 'Edit'),
+      PaletteCommand('Navigate forward', i.navigateForward, shortcut: 'Alt+Right', group: 'Edit'),
       PaletteCommand('Toggle line comment', () => _editorIntent(const CodeShortcutCommentIntent(true)), shortcut: 'Ctrl+/', group: 'Edit'),
       if (i.isExtensionActive(ExtensionId.cpp))
         PaletteCommand('Switch C/C++ Header/Source', i.switchCppHeaderSource, shortcut: 'Alt+O', group: 'Edit'),
@@ -197,7 +202,6 @@ class _IdeShellState extends ConsumerState<IdeShell> {
                   children: [
                     for (final c in [
                       ..._commands().where((c) => c.shortcut != null),
-                      PaletteCommand('Toggle word wrap', () {}, shortcut: 'Alt+Z', group: 'View'),
                       PaletteCommand('Switch to tab 1–9', () {}, shortcut: 'Ctrl+1..9', group: 'View'),
                       PaletteCommand('Next / previous tab', () {}, shortcut: 'Ctrl+Tab', group: 'View'),
                       PaletteCommand('Clear console output', () {}, shortcut: 'Ctrl+L', group: 'Run'),
@@ -241,7 +245,7 @@ class _IdeShellState extends ConsumerState<IdeShell> {
               children: [
                 const AppMark(size: 36),
                 const SizedBox(height: 16),
-                Text('Barbaric IDE 1.0', style: Tk.ui.copyWith(fontSize: 18, fontWeight: FontWeight.w600, color: Tk.textStrong)),
+                Text('Barbaric IDE 1.0.1', style: Tk.ui.copyWith(fontSize: 18, fontWeight: FontWeight.w600, color: Tk.textStrong)),
                 const SizedBox(height: 8),
                 Text(
                   'A lightweight desktop IDE: code editor, file explorer, tabs, one-click run, an interactive console, '
@@ -274,6 +278,18 @@ class _IdeShellState extends ConsumerState<IdeShell> {
 
     if (key == LogicalKeyboardKey.f5 && !ctrl && !alt) {
       run(shift ? i.stopRun : i.runActive);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.f8 && !ctrl && !alt) {
+      run(() => i.jumpToDiagnostic(shift ? -1 : 1));
+      return true;
+    }
+    if (alt && !ctrl && !shift && key == LogicalKeyboardKey.arrowLeft) {
+      run(i.navigateBack);
+      return true;
+    }
+    if (alt && !ctrl && !shift && key == LogicalKeyboardKey.arrowRight) {
+      run(i.navigateForward);
       return true;
     }
     if (alt && !ctrl && key == LogicalKeyboardKey.keyZ) {
@@ -324,6 +340,7 @@ class _IdeShellState extends ConsumerState<IdeShell> {
           ? () => showPalette(context, commands: _commands(), symbolMode: true)
           : _openFolder,
       LogicalKeyboardKey.keyN: shift ? _newProject : _newFile,
+      if (shift) LogicalKeyboardKey.keyK: i.deleteActiveLine,
       LogicalKeyboardKey.keyW: () => i.closeTab(i.activeIndex),
       LogicalKeyboardKey.f4: () => i.closeTab(i.activeIndex),
       if (shift) LogicalKeyboardKey.keyT: () => run(i.reopenClosedTab),

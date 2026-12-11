@@ -13,6 +13,7 @@ import 'package:simple_ide/features/editor/code_suggestions.dart';
 import 'package:simple_ide/features/editor/document.dart';
 import 'package:simple_ide/features/editor/find_panel.dart';
 import 'package:simple_ide/features/editor/git_gutter.dart';
+import 'package:simple_ide/features/editor/go_to_line_dialog.dart';
 import 'package:simple_ide/features/extensions/extension_registry.dart';
 import 'package:simple_ide/features/git/git_service.dart';
 import 'package:simple_ide/features/runner/languages.dart';
@@ -358,7 +359,12 @@ class _CodeViewState extends ConsumerState<CodeView> {
         );
       },
       findBuilder: (context, controller, readOnly) => FindPanel(controller: controller, readOnly: readOnly),
-      toolbarController: _EditorMenu(onRun: ide.runActive),
+      toolbarController: _EditorMenu(
+        onRun: ide.runActive,
+        onFormat: ide.formatActive,
+        onGoToLine: () => showGoToLine(context, ide, widget.doc),
+        onNextProblem: () => ide.jumpToDiagnostic(1),
+      ),
       shortcutOverrideActions: {
         CodeShortcutSaveIntent: CallbackAction<CodeShortcutSaveIntent>(onInvoke: (_) => ide.saveActive()),
       },
@@ -378,8 +384,17 @@ class _CodeViewState extends ConsumerState<CodeView> {
 }
 
 class _EditorMenu implements SelectionToolbarController {
-  _EditorMenu({required this.onRun});
+  _EditorMenu({
+    required this.onRun,
+    required this.onFormat,
+    required this.onGoToLine,
+    required this.onNextProblem,
+  });
+
   final VoidCallback onRun;
+  final VoidCallback onFormat;
+  final VoidCallback onGoToLine;
+  final VoidCallback onNextProblem;
 
   @override
   void hide(BuildContext context) {}
@@ -403,6 +418,9 @@ class _EditorMenu implements SelectionToolbarController {
       ContextItem('Toggle line comment', () {
         Actions.maybeInvoke(context, const CodeShortcutCommentIntent(true));
       }, shortcut: 'Ctrl+/'),
+      ContextItem('Format document', onFormat, shortcut: 'Shift+Alt+F'),
+      ContextItem('Go to line…', onGoToLine, shortcut: 'Ctrl+G'),
+      ContextItem('Next problem', onNextProblem, shortcut: 'F8'),
       const ContextItem.divider(),
       ContextItem('Run file', onRun, shortcut: 'F5'),
     ]);

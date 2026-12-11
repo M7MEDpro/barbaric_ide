@@ -25,9 +25,12 @@ import 'package:simple_ide/features/project/new_file_dialog.dart';
 import 'package:simple_ide/features/project/new_project_dialog.dart';
 import 'package:simple_ide/features/project/project_config.dart';
 import 'package:simple_ide/features/search/project_search.dart';
+import 'package:simple_ide/app/ide_controller.dart';
 import 'package:simple_ide/app/palette.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('splitCommandLine', () {
     test('keeps quoted paths with spaces together', () {
       expect(
@@ -615,5 +618,90 @@ func (s *Server) Start() {}
     expect(CodeFormatter.commandsFor('a.py').map((c) => c.first), ['ruff', 'black']);
     expect(CodeFormatter.commandsFor('a.go').first.first, 'gofmt');
     expect(CodeFormatter.commandsFor('a.rs').first.first, 'rustfmt');
+  });
+
+  test('deleteLine removes middle, final, and single lines cleanly', () {
+    final c = CodeLineEditingController(codeLines: CodeLines.fromText('one\ntwo\nthree'));
+    c.selection = const CodeLineSelection.collapsed(index: 1, offset: 2);
+    expect(deleteLine(c), isTrue);
+    expect(c.text, 'one\nthree');
+    expect(c.selection.extentIndex, 1);
+
+    expect(deleteLine(c), isTrue);
+    expect(c.text, 'one');
+    expect(c.selection.extentIndex, 0);
+
+    expect(deleteLine(c), isTrue);
+    expect(c.text, '');
+    expect(deleteLine(c), isFalse);
+    c.dispose();
+  });
+
+  test('DiagnosticParser parses dart analyze --format=machine output', () {
+    final parser = DiagnosticParser(r'C:\proj', exists: (_) => true);
+    final diags = parser.parseAll(
+      'ERROR|COMPILE_TIME_ERROR|UNDEFINED_IDENTIFIER|C:\\proj\\lib\\main.dart|12|5|3|Undefined name foo.\n'
+      'WARNING|STATIC_WARNING|DEAD_CODE|C:\\proj\\lib\\main.dart|20|3|9|Dead code.\n'
+      'INFO|LINT|PREFER_CONST|C:\\proj\\lib\\main.dart|3|1|5|Prefer const.\n',
+    );
+    expect(diags.length, 3);
+    expect(diags[0].severity, Severity.error);
+    expect(diags[0].line, 12);
+    expect(diags[0].column, 5);
+    expect(diags[0].message, 'Undefined name foo.');
+    expect(diags[1].severity, Severity.warning);
+    expect(diags[2].severity, Severity.note);
+  });
+
+  test('IdeController supports jumpToDiagnostic wrap-around and navigateBack/Forward', () async {
+    final tmp = Directory.systemTemp.createTempSync('sid_nav');
+    final f1 = File(p.join(tmp.path, 'a.txt'))..writeAsStringSync('l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\n');
+    final f2 = File(p.join(tmp.path, 'b.txt'))..writeAsStringSync('b1\nb2\nb3\n');
+
+    final ide = IdeController(Settings()..autoSave = false);
+    await ide.openFolder(tmp.path);
+    await ide.openFile(f1.path);
+    ide.revealLine(ide.active!, 8, 1);
+    await ide.openFile(f2.path, line: 2, column: 1);
+
+    expect(ide.active?.name, 'b.txt');
+    expect(ide.canNavigateBack, isTrue);
+
+    await ide.navigateBack();
+    expect(ide.active?.name, 'a.txt');
+    expect(ide.active?.controller.selection.extentIndex, 7);
+    expect(ide.canNavigateForward, isTrue);
+
+    await ide.navigateForward();
+    expect(ide.active?.name, 'b.txt');
+    expect(ide.active?.controller.selection.extentIndex, 1);
+
+    ide.diagnostics.replaceFile(f1.path, [
+      Diagnostic(path: f1.path, line: 2, column: 1, severity: Severity.error, message: 'err1'),
+      Diagnostic(path: f1.path, line: 6, column: 1, severity: Severity.warning, message: 'warn2'),
+    ]);
+    await ide.openFile(f1.path, line: 1, column: 1);
+    await ide.jumpToDiagnostic(1);
+    expect(ide.active?.controller.selection.extentIndex, 1);
+    await ide.jumpToDiagnostic(1);
+    expect(ide.active?.controller.selection.extentIndex, 5);
+    await ide.jumpToDiagnostic(1);
+    expect(ide.active?.controller.selection.extentIndex, 1);
+    await ide.jumpToDiagnostic(-1);
+    expect(ide.active?.controller.selection.extentIndex, 5);
+
+    await ide.closeFolder();
+    ide.dispose();
+    tmp.deleteSync(recursive: true);
+  });
+
+  test('GitService.fileDiff formats untracked file preview', () async {
+    final tmp = Directory.systemTemp.createTempSync('sid_diff');
+    final f = File(p.join(tmp.path, 'hello.txt'))..writeAsStringSync('alpha\nbeta');
+    final diff = await GitService.fileDiff(tmp.path, f.path, untracked: true);
+    expect(diff, contains('+++ b/hello.txt'));
+    expect(diff, contains('+alpha'));
+    expect(diff, contains('+beta'));
+    tmp.deleteSync(recursive: true);
   });
 }

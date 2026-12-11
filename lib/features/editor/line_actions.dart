@@ -46,3 +46,34 @@ bool duplicateLine(CodeLineEditingController controller) {
   );
   return true;
 }
+
+/**
+ * Deletes the line at the cursor and keeps the cursor on the same visual row
+ * (or the new last row when deleting the final line).
+ *
+ * @param controller the active editor controller
+ * @return true if the buffer was modified
+ */
+bool deleteLine(CodeLineEditingController controller) {
+  final count = controller.lineCount;
+  if (count == 0) return false;
+  final sel = controller.selection;
+  final row = sel.extentIndex.clamp(0, count - 1);
+  if (count == 1) {
+    if (controller.codeLines[0].text.isEmpty) return false;
+    controller.value = CodeLineEditingValue(
+      codeLines: CodeLines.fromText(''),
+      selection: const CodeLineSelection.collapsed(index: 0, offset: 0),
+    );
+    return true;
+  }
+
+  final lines = [for (var i = 0; i < count; i++) controller.codeLines[i].text]..removeAt(row);
+  final nextRow = row.clamp(0, lines.length - 1);
+  final nextCol = sel.extentOffset.clamp(0, lines[nextRow].length);
+  controller.value = CodeLineEditingValue(
+    codeLines: CodeLines.fromText(lines.join('\n')),
+    selection: CodeLineSelection.collapsed(index: nextRow, offset: nextCol),
+  );
+  return true;
+}

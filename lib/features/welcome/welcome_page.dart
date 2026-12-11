@@ -57,24 +57,14 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             children: [
               Row(
                 children: [
-                  const AppMark(size: 36),
-                  const SizedBox(width: 12),
+                  const AppMark(size: 28),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Barbaric IDE',
-                          style: Tk.ui.copyWith(fontSize: 18, fontWeight: FontWeight.w600, color: Tk.textStrong),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Fast desktop editor · Adaptive language tooling',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Tk.uiSmall,
-                        ),
-                      ],
+                    child: Text(
+                      'Barbaric IDE',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Tk.ui.copyWith(fontSize: 18, fontWeight: FontWeight.w600, color: Tk.textStrong),
                     ),
                   ),
                 ],

@@ -127,6 +127,106 @@ class _GitPanelState extends ConsumerState<GitPanel> {
     }
   }
 
+  Future<void> _showDiff(GitChange c) async {
+    final root = _lastRoot;
+    if (root == null) return;
+    final ide = ref.read(ideProvider);
+    await ide.saveAll();
+    final diff = await GitService.fileDiff(
+      root,
+      c.path,
+      staged: c.staged && c.workTreeStatus == ' ',
+      untracked: c.untracked,
+    );
+    if (!mounted) return;
+    final lines = diff.split('\n');
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black45,
+      builder: (ctx) => Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820, maxHeight: 620),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DialogHeader(title: 'Diff — ${c.relativePath}', onClose: () => Navigator.pop(ctx)),
+              Expanded(
+                child: Container(
+                  color: Tk.editor,
+                  child: SelectionArea(
+                    child: ListView.builder(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      itemCount: lines.length,
+                      itemBuilder: (_, i) {
+                        final line = lines[i];
+                        final isAdd = line.startsWith('+') && !line.startsWith('+++');
+                        final isDel = line.startsWith('-') && !line.startsWith('---');
+                        final isHunk = line.startsWith('@@');
+                        final isMeta = line.startsWith('diff ') ||
+                            line.startsWith('index ') ||
+                            line.startsWith('+++') ||
+                            line.startsWith('---');
+                        final bg = isAdd
+                            ? Tk.success.withValues(alpha: 0.11)
+                            : (isDel ? Tk.error.withValues(alpha: 0.12) : Colors.transparent);
+                        final fg = isAdd
+                            ? Tk.success
+                            : (isDel ? Tk.error : (isHunk ? Tk.info : (isMeta ? Tk.textMuted : Tk.text)));
+                        return Container(
+                          color: bg,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
+                          child: Text(
+                            line.isEmpty ? ' ' : line,
+                            style: Tk.code.copyWith(fontSize: 12.5, height: 1.45, color: fg),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: const BoxDecoration(border: Border(top: BorderSide(color: Tk.border))),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    GhostButton(
+                      label: 'Open file',
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        ide.openFile(c.path);
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    PrimaryButton(label: 'Close', onPressed: () => Navigator.pop(ctx)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _discard(GitChange c) async {
+    final ok = await showConfirm(
+      context,
+      title: 'Discard changes in ${p.basename(c.relativePath)}?',
+      message: 'Unstaged edits to ${c.relativePath} will be reverted to HEAD. This cannot be undone.',
+      action: 'Discard',
+      danger: true,
+    );
+    if (!ok) return;
+    await _runAction((root) => GitService.discard(root, c.path));
+    final ide = ref.read(ideProvider);
+    for (final d in ide.docs) {
+      if (p.equals(d.path, c.path)) await d.reloadIfClean();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final st = _status;
@@ -300,6 +400,8 @@ class _GitPanelState extends ConsumerState<GitPanel> {
                   itemBuilder: (context, i) => _ChangeRow(
                     change: changes[i],
                     onOpen: () => ref.read(ideProvider).openFile(changes[i].path),
+                    onDiff: _busy ? null : () => _showDiff(changes[i]),
+                    onDiscard: _busy || changes[i].untracked ? null : () => _discard(changes[i]),
                     onToggleStage: _busy
                         ? null
                         : () => _runAction(
@@ -316,9 +418,17 @@ class _GitPanelState extends ConsumerState<GitPanel> {
 }
 
 class _ChangeRow extends StatefulWidget {
-  const _ChangeRow({required this.change, required this.onOpen, required this.onToggleStage});
+  const _ChangeRow({
+    required this.change,
+    required this.onOpen,
+    required this.onDiff,
+    required this.onDiscard,
+    required this.onToggleStage,
+  });
   final GitChange change;
   final VoidCallback onOpen;
+  final VoidCallback? onDiff;
+  final VoidCallback? onDiscard;
   final VoidCallback? onToggleStage;
 
   @override
@@ -359,7 +469,22 @@ class _ChangeRowState extends State<_ChangeRow> {
                   style: Tk.ui.copyWith(color: color),
                 ),
               ),
-              if (_hover)
+              if (_hover) ...[
+                IconBtn(
+                  icon: Icons.difference_outlined,
+                  tooltip: 'View diff',
+                  size: 14,
+                  box: 20,
+                  onPressed: widget.onDiff,
+                ),
+                if (!c.untracked)
+                  IconBtn(
+                    icon: Icons.undo_rounded,
+                    tooltip: 'Discard changes',
+                    size: 14,
+                    box: 20,
+                    onPressed: widget.onDiscard,
+                  ),
                 IconBtn(
                   icon: c.staged ? Icons.remove_rounded : Icons.add_rounded,
                   tooltip: c.staged ? 'Unstage' : 'Stage',
@@ -367,6 +492,7 @@ class _ChangeRowState extends State<_ChangeRow> {
                   box: 20,
                   onPressed: widget.onToggleStage,
                 ),
+              ],
               const SizedBox(width: 4),
               Text(
                 c.staged ? '${c.code}•' : c.code,

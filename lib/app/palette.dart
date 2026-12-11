@@ -298,7 +298,11 @@ class _PaletteState extends State<_Palette> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
                       child: Text(
-                        cmd ? 'No matching commands' : (widget.ide.workspace == null ? 'Open a folder to search its files' : 'No matching files'),
+                        cmd
+                            ? 'No matching commands'
+                            : (_q.text.startsWith('@')
+                                ? 'No matching symbols'
+                                : (widget.ide.workspace == null ? 'Open a folder to search its files' : 'No matching files')),
                         style: Tk.ui.copyWith(color: Tk.textMuted),
                       ),
                     )
