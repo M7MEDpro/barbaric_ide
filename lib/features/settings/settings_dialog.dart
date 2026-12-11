@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:simple_ide/app/ide_controller.dart';
 import 'package:simple_ide/features/runner/languages.dart';
+import 'package:simple_ide/features/settings/toolchain_install_dialog.dart';
+import 'package:simple_ide/features/settings/toolchain_installer.dart';
+import 'package:simple_ide/features/settings/toolchains.dart';
 import 'package:simple_ide/shared/tokens.dart';
 import 'package:simple_ide/features/project/folder_picker.dart';
 import 'package:simple_ide/shared/widgets.dart';
@@ -41,6 +44,30 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   };
   final TextEditingController _pathInput = TextEditingController();
   final TextEditingController _newExtInput = TextEditingController();
+  late Future<List<Toolchain>> _tools = _probeTools();
+
+  Future<List<Toolchain>> _probeTools() async {
+    final base = await detectToolchains(extraPath: widget.ide.settings.extraPath);
+    final git = Toolchain('Git', 'git', ['--version'], 'Git');
+    try {
+      final env = widget.ide.settings.extraPath.isEmpty
+          ? null
+          : {'PATH': widget.ide.settings.pathEnv['PATH'] ?? ''};
+      final r = await Process.run(git.command, git.versionArgs, environment: env, runInShell: Platform.isWindows)
+          .timeout(const Duration(seconds: 6));
+      final out = '${r.stdout}\n${r.stderr}'.trim();
+      git.found = r.exitCode == 0 && out.isNotEmpty && !out.contains('is not recognized');
+      if (git.found!) {
+        final m = RegExp(r'\d+\.\d+(\.\d+)?').firstMatch(out);
+        git.version = m?.group(0) ?? out;
+      }
+    } catch (_) {
+      git.found = false;
+    }
+    return [...base, git];
+  }
+
+  void _rescanTools() => setState(() => _tools = _probeTools());
 
   String _effective(String ext) {
     final o = widget.ide.settings.runOverrides[ext];
@@ -177,18 +204,27 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                       _SettingRow(
                         title: 'Auto-save delay',
                         detail: 'Files are saved automatically after you stop typing and before every run',
-                        child: DropdownButton<int>(
-                          value: const [300, 800, 2000, 5000].contains(s.autoSaveDelayMs) ? s.autoSaveDelayMs : 800,
-                          underline: const SizedBox.shrink(),
-                          dropdownColor: Tk.raised,
-                          style: Tk.ui,
-                          items: const [
-                            DropdownMenuItem(value: 300, child: Text('0.3 seconds')),
-                            DropdownMenuItem(value: 800, child: Text('0.8 seconds')),
-                            DropdownMenuItem(value: 2000, child: Text('2 seconds')),
-                            DropdownMenuItem(value: 5000, child: Text('5 seconds')),
-                          ],
-                          onChanged: (v) => ide.updateSettings((x) => x.autoSaveDelayMs = v!),
+                        child: Container(
+                          height: 30,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: Tk.editor,
+                            borderRadius: Tk.radius,
+                            border: Border.all(color: Tk.borderStrong),
+                          ),
+                          child: DropdownButton<int>(
+                            value: const [300, 800, 2000, 5000].contains(s.autoSaveDelayMs) ? s.autoSaveDelayMs : 800,
+                            underline: const SizedBox.shrink(),
+                            dropdownColor: Tk.raised,
+                            style: Tk.ui,
+                            items: const [
+                              DropdownMenuItem(value: 300, child: Text('0.3 seconds')),
+                              DropdownMenuItem(value: 800, child: Text('0.8 seconds')),
+                              DropdownMenuItem(value: 2000, child: Text('2 seconds')),
+                              DropdownMenuItem(value: 5000, child: Text('5 seconds')),
+                            ],
+                            onChanged: (v) => ide.updateSettings((x) => x.autoSaveDelayMs = v!),
+                          ),
                         ),
                       ),
                       const _Section('Console'),
@@ -196,6 +232,45 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                         title: 'Clear before each run',
                         detail: 'Start every run with an empty console',
                         child: Switch(value: s.clearConsoleOnRun, onChanged: (v) => ide.updateSettings((x) => x.clearConsoleOnRun = v)),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 18, bottom: 8),
+                        child: Row(
+                          children: [
+                            Text('Toolchains & SDKs', style: Tk.ui.copyWith(fontWeight: FontWeight.w600, color: Tk.textStrong)),
+                            const Spacer(),
+                            IconBtn(icon: Icons.refresh_rounded, tooltip: 'Re-scan PATH', onPressed: _rescanTools),
+                          ],
+                        ),
+                      ),
+                      FutureBuilder<List<Toolchain>>(
+                        future: _tools,
+                        builder: (context, snap) {
+                          if (!snap.hasData) {
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Text('Checking installed compilers and SDKs…', style: Tk.uiSmall.copyWith(color: Tk.textFaint)),
+                            );
+                          }
+                          return Column(
+                            children: [
+                              for (final t in snap.data!)
+                                _ToolchainSettingRow(
+                                  toolchain: t,
+                                  onInstall: Platform.isWindows && t.found != true && ToolchainInstaller.specFor(t.command) != null
+                                      ? () async {
+                                          final ok = await showToolchainInstallDialog(
+                                            context,
+                                            ide,
+                                            ToolchainInstaller.specFor(t.command)!,
+                                          );
+                                          if (ok && mounted) _rescanTools();
+                                        }
+                                      : null,
+                                ),
+                            ],
+                          );
+                        },
                       ),
                       const _Section('Extra PATH folders'),
                       Padding(
@@ -361,6 +436,47 @@ class _SettingRow extends StatelessWidget {
           ),
           const SizedBox(width: 16),
           child,
+        ],
+      ),
+    );
+  }
+}
+
+class _ToolchainSettingRow extends StatelessWidget {
+  const _ToolchainSettingRow({required this.toolchain, this.onInstall});
+
+  final Toolchain toolchain;
+  final VoidCallback? onInstall;
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = toolchain.found == true;
+    return SizedBox(
+      height: 30,
+      child: Row(
+        children: [
+          StatusDot(color: ok ? Tk.success : Tk.textFaint.withValues(alpha: 0.5)),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 110,
+            child: Text(toolchain.name, style: Tk.ui.copyWith(color: ok ? Tk.textStrong : Tk.textMuted)),
+          ),
+          SizedBox(
+            width: 70,
+            child: Text(toolchain.command, style: Tk.code.copyWith(fontSize: 12, color: ok ? Tk.info : Tk.textFaint)),
+          ),
+          Expanded(
+            child: Text(
+              ok ? toolchain.version ?? 'installed' : 'not on PATH',
+              textAlign: TextAlign.right,
+              overflow: TextOverflow.ellipsis,
+              style: Tk.uiSmall.copyWith(color: ok ? Tk.success : Tk.textFaint),
+            ),
+          ),
+          if (onInstall != null) ...[
+            const SizedBox(width: 10),
+            OptionPill(label: 'Install', active: false, onTap: onInstall!),
+          ],
         ],
       ),
     );

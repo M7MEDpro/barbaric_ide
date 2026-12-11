@@ -276,4 +276,72 @@ void main() {
       cppDir.deleteSync(recursive: true);
     } catch (_) {}
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Console hides idle Ready label and StatusBar toggles tab size', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final tmp = Directory.systemTemp.createTempSync('sid_status_console');
+    final file = File(p.join(tmp.path, 'main.txt'))..writeAsStringSync('hello\n');
+    final ide = IdeController(Settings()..autoSave = false);
+    await tester.pumpWidget(BarbaricIdeApp(controller: ide));
+    await tester.runAsync(() async {
+      await ide.openFolder(tmp.path);
+      await ide.openFile(file.path);
+    });
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Ready'), findsNothing);
+    expect(find.text('Spaces: 4'), findsOneWidget);
+
+    await tester.tap(find.text('Spaces: 4'));
+    await tester.pump();
+    expect(find.text('Spaces: 2'), findsOneWidget);
+
+    await tester.runAsync(() => ide.closeFolder());
+    ide.workspace?.dispose();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 25));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    try {
+      tmp.deleteSync(recursive: true);
+    } catch (_) {}
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('NewFileDialog and FolderPicker stay overflow-free on small windows', (tester) async {
+    tester.view.physicalSize = const Size(520, 420);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final tmp = Directory.systemTemp.createTempSync('sid_small_dlgs');
+    final ide = IdeController(Settings()..autoSave = false);
+    await tester.pumpWidget(BarbaricIdeApp(controller: ide));
+    await tester.runAsync(() => ide.openFolder(tmp.path));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    await tester.tap(find.byTooltip('New file'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('File'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open folder…'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open folder'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tester.runAsync(() => ide.closeFolder());
+    ide.workspace?.dispose();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 25));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    try {
+      tmp.deleteSync(recursive: true);
+    } catch (_) {}
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

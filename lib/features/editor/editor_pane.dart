@@ -159,6 +159,9 @@ class _CodeViewState extends ConsumerState<CodeView> {
   IdeController? _ide;
   Map<int, GitLineChange> _gitChanges = const {};
   Timer? _gitTimer;
+  List<Diagnostic> _cachedProblems = const [];
+  Map<int, Diagnostic> _worstByLine = const {};
+  bool _cachedStale = false;
 
   @override
   void initState() {
@@ -186,6 +189,7 @@ class _CodeViewState extends ConsumerState<CodeView> {
       _ide = ide
         ..focusEditorRequest.addListener(_takeFocus)
         ..diagnostics.addListener(_onProblems);
+      _syncProblems();
       _refreshGitDiff();
     }
   }
@@ -210,24 +214,37 @@ class _CodeViewState extends ConsumerState<CodeView> {
     setState(() => _gitChanges = map);
   }
 
-  List<Diagnostic> get _problems => _ide?.diagnostics.forFile(widget.doc.path) ?? const [];
-  bool get _stale => _ide?.diagnostics.isStale(widget.doc.path) ?? false;
+  void _syncProblems() {
+    final store = _ide?.diagnostics;
+    final list = store?.forFile(widget.doc.path) ?? const [];
+    _cachedProblems = list;
+    _cachedStale = store?.isStale(widget.doc.path) ?? false;
+    if (list.isEmpty) {
+      _worstByLine = const {};
+      return;
+    }
+    final map = <int, Diagnostic>{};
+    for (final d in list) {
+      final row = d.line - 1;
+      final cur = map[row];
+      if (cur == null || d.severity.index < cur.severity.index) map[row] = d;
+    }
+    _worstByLine = map;
+  }
 
   void _onProblems() {
     if (!mounted) return;
+    _syncProblems();
     widget.doc.repaintLines();
     setState(() {});
   }
 
   TextSpan _decorate(int index, String text, TextSpan span, TextStyle style) {
-    Diagnostic? worst;
-    for (final d in _problems) {
-      if (d.line - 1 == index && (worst == null || d.severity.index < worst.severity.index)) worst = d;
-    }
+    final worst = _worstByLine[index];
     if (worst == null) return span;
     final range = underlineRange(text, worst.column);
     if (range == null) return span;
-    final color = severityColor(worst.severity).withValues(alpha: _stale ? 0.45 : 1);
+    final color = severityColor(worst.severity).withValues(alpha: _cachedStale ? 0.45 : 1);
     return underlineSpan(span, style, range, color);
   }
 
@@ -281,8 +298,8 @@ class _CodeViewState extends ConsumerState<CodeView> {
             Positioned.fill(
               child: InlineDiagnostics(
                 notifier: indicator,
-                problems: _problems,
-                stale: _stale,
+                problems: _cachedProblems,
+                stale: _cachedStale,
                 textLeft: () => _gutterOrigin().dx + 1,
                 top: () => _gutterOrigin().dy,
                 fontSize: s.fontSize,
@@ -344,7 +361,7 @@ class _CodeViewState extends ConsumerState<CodeView> {
           ),
           child: Row(
             children: [
-              DiagnosticGutter(notifier: notifier, problems: () => _problems, stale: () => _stale),
+              DiagnosticGutter(notifier: notifier, problems: () => _cachedProblems, stale: () => _cachedStale),
               DefaultCodeLineNumber(
                 controller: editing,
                 notifier: notifier,
@@ -377,6 +394,7 @@ class _CodeViewState extends ConsumerState<CodeView> {
       viewBuilder: (context, notifier, onSelected) => AutocompletePopup(
         notifier: notifier,
         onSelected: onSelected,
+        languageId: lang.id,
       ),
       child: editor,
     );

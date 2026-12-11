@@ -35,6 +35,13 @@ class FileSearchGroup {
   final List<SearchMatch> matches;
 }
 
+const _binaryExts = {
+  '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.ico', '.webp', '.exe', '.dll',
+  '.so', '.dylib', '.o', '.obj', '.a', '.lib', '.pdb', '.zip', '.tar', '.gz',
+  '.7z', '.rar', '.pdf', '.woff', '.woff2', '.ttf', '.otf', '.class', '.jar',
+  '.pyc', '.mp3', '.mp4', '.wav', '.avi', '.mkv', '.db', '.sqlite',
+};
+
 List<FileSearchGroup> _searchSync(
   List<String> files,
   String query,
@@ -47,6 +54,7 @@ List<FileSearchGroup> _searchSync(
 
   for (final path in files) {
     if (total >= maxMatches) break;
+    if (_binaryExts.contains(p.extension(path).toLowerCase())) continue;
     final file = File(path);
     if (!file.existsSync()) continue;
     try {
@@ -64,6 +72,8 @@ List<FileSearchGroup> _searchSync(
       if (binary) continue;
 
       final text = utf8.decode(bytes, allowMalformed: true);
+      final fullHay = caseSensitive ? text : text.toLowerCase();
+      if (!fullHay.contains(needle)) continue;
       final lines = text.split('\n');
       final matches = <SearchMatch>[];
 

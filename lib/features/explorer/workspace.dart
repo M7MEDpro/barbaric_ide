@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 class FsEntry {
-  const FsEntry(this.path, this.isDir);
+  FsEntry(this.path, this.isDir) : name = p.basename(path);
   final String path;
   final bool isDir;
-  String get name => p.basename(path);
+  final String name;
   bool get hidden => name.startsWith('.');
 }
 
@@ -35,6 +36,7 @@ class Workspace extends ChangeNotifier {
   final String root;
   final Set<String> expanded = {};
   final Map<String, List<FsEntry>> _cache = {};
+  List<TreeRow>? _visibleRowsCache;
   List<String>? _allFilesCache;
   int _allFilesCacheLimit = 0;
   StreamSubscription<FileSystemEvent>? _watcher;
@@ -90,6 +92,8 @@ class Workspace extends ChangeNotifier {
   }
 
   List<TreeRow> visibleRows() {
+    final cached = _visibleRowsCache;
+    if (cached != null) return cached;
     final rows = <TreeRow>[];
     void walk(String dir, int depth) {
       for (final e in children(dir)) {
@@ -100,7 +104,7 @@ class Workspace extends ChangeNotifier {
     }
 
     walk(root, 0);
-    return rows;
+    return _visibleRowsCache = List.unmodifiable(rows);
   }
 
   void toggle(String dir) {
@@ -109,6 +113,7 @@ class Workspace extends ChangeNotifier {
     } else {
       expanded.add(dir);
     }
+    _visibleRowsCache = null;
     notifyListeners();
   }
 
@@ -117,6 +122,7 @@ class Workspace extends ChangeNotifier {
       ..clear()
       ..add(root);
     _cache.removeWhere((k, _) => !p.equals(k, root));
+    _visibleRowsCache = null;
     notifyListeners();
   }
 
@@ -130,12 +136,14 @@ class Workspace extends ChangeNotifier {
       if (p.equals(root, dir)) break;
       dir = p.dirname(dir);
     }
+    _visibleRowsCache = null;
     notifyListeners();
   }
 
   void refresh([String? dir]) {
     _allFilesCache = null;
     _allFilesCacheLimit = 0;
+    _visibleRowsCache = null;
     if (dir == null) {
       _cache.clear();
     } else {
@@ -146,19 +154,12 @@ class Workspace extends ChangeNotifier {
 
   void trimCache() {
     _cache.removeWhere((k, _) => !expanded.contains(k));
+    _visibleRowsCache = null;
     _allFilesCache = null;
     _allFilesCacheLimit = 0;
   }
 
-  /**
-   * All files below the root, for quick-open and search. Caches the file
-   * index until disk changes occur.
-   */
-  List<String> allFiles({int limit = 10000}) {
-    final cached = _allFilesCache;
-    if (cached != null && (_allFilesCacheLimit >= limit || cached.length < _allFilesCacheLimit)) {
-      return cached.length <= limit ? cached : cached.sublist(0, limit);
-    }
+  static List<String> _scanAllFilesSync(String root, int limit) {
     final out = <String>[];
     void walk(String dir) {
       if (out.length >= limit) return;
@@ -173,6 +174,35 @@ class Workspace extends ChangeNotifier {
     }
 
     walk(root);
+    return out;
+  }
+
+  /**
+   * All files below the root, for quick-open and search. Caches the file
+   * index until disk changes occur.
+   */
+  List<String> allFiles({int limit = 10000}) {
+    final cached = _allFilesCache;
+    if (cached != null && (_allFilesCacheLimit >= limit || cached.length < _allFilesCacheLimit)) {
+      return cached.length <= limit ? cached : cached.sublist(0, limit);
+    }
+    final out = _scanAllFilesSync(root, limit);
+    _allFilesCache = out;
+    _allFilesCacheLimit = limit;
+    return out;
+  }
+
+  /**
+   * Collects workspace files in a background isolate so large repositories
+   * never block the UI thread on first Quick Open or Search.
+   */
+  Future<List<String>> allFilesAsync({int limit = 10000}) async {
+    final cached = _allFilesCache;
+    if (cached != null && (_allFilesCacheLimit >= limit || cached.length < _allFilesCacheLimit)) {
+      return cached.length <= limit ? cached : cached.sublist(0, limit);
+    }
+    final r = root;
+    final out = await Isolate.run(() => _scanAllFilesSync(r, limit));
     _allFilesCache = out;
     _allFilesCacheLimit = limit;
     return out;
@@ -262,6 +292,7 @@ class Workspace extends ChangeNotifier {
         _cache.remove(d);
       }
       _dirtyDirs.clear();
+      _visibleRowsCache = null;
       _allFilesCache = null;
       _allFilesCacheLimit = 0;
       notifyListeners();

@@ -164,12 +164,17 @@ class _NewFileDialogState extends State<_NewFileDialog> {
                 onClose: () => Navigator.of(context).pop(),
               ),
               Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildKindList(),
-                    Expanded(child: _buildForm()),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final compact = box.maxWidth < 520;
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildKindList(width: compact ? 140 : 184),
+                        Expanded(child: _buildForm(compact: compact)),
+                      ],
+                    );
+                  },
                 ),
               ),
               _buildFooter(),
@@ -180,9 +185,9 @@ class _NewFileDialogState extends State<_NewFileDialog> {
     );
   }
 
-  Widget _buildKindList() {
+  Widget _buildKindList({double width = 184}) {
     return Container(
-      width: 184,
+      width: width,
       decoration: const BoxDecoration(
         color: Tk.sidebar,
         border: Border(right: BorderSide(color: Tk.border)),
@@ -193,111 +198,104 @@ class _NewFileDialogState extends State<_NewFileDialog> {
         itemCount: widget.kinds.length,
         itemBuilder: (context, i) {
           final k = widget.kinds[i];
-          final sel = k.id == _selected.id;
-          return MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: () => setState(() {
-                _selected = k;
-                _error = null;
-              }),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: sel ? Tk.listActive : Colors.transparent,
-                  border: Border(left: BorderSide(color: sel ? Tk.accent : Colors.transparent, width: 2)),
-                ),
-                child: Row(
-                  children: [
-                    LangBadge(path: k.badgePath),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        k.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Tk.ui.copyWith(color: sel ? Tk.textStrong : Tk.text),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          return _KindRow(
+            kind: k,
+            selected: k.id == _selected.id,
+            onTap: () => setState(() {
+              _selected = k;
+              _error = null;
+            }),
           );
         },
       ),
     );
   }
 
-  Widget _buildForm() {
+  Widget _buildForm({bool compact = false}) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+      padding: EdgeInsets.fromLTRB(compact ? 14 : 20, 18, compact ? 14 : 20, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            _selected.label,
-            style: Tk.ui.copyWith(fontSize: 15, fontWeight: FontWeight.w600, color: Tk.textStrong),
-          ),
-          const SizedBox(height: 2),
-          Text(_subtitleFor(_selected), style: Tk.uiSmall.copyWith(color: Tk.textMuted)),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _name,
-            autofocus: true,
-            style: Tk.code.copyWith(fontSize: 13),
-            decoration: InputDecoration(
-              labelText: 'Name',
-              hintText: _selected.id == 'empty' ? 'main.c, notes.txt, src/util.cpp' : 'Player',
-              errorText: _error,
-            ),
-            onChanged: (_) => setState(() => _error = null),
-            onSubmitted: (_) => _submit(),
-          ),
-          if (_selected.supportsNamespace) ...[
-            const SizedBox(height: 12),
-            TextField(
-              controller: _namespace,
-              style: Tk.code.copyWith(fontSize: 12.5),
-              decoration: const InputDecoration(
-                labelText: 'Namespace (optional)',
-                hintText: 'app::core',
-              ),
-              onChanged: (_) => setState(() => _error = null),
-              onSubmitted: (_) => _submit(),
-            ),
-          ],
-          if (_selected.isCppClass) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                InkWell(
-                  onTap: () => setState(() => _createPair = !_createPair),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: Checkbox(
-                          value: _createPair,
-                          onChanged: (v) => setState(() => _createPair = v ?? true),
-                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text('Create .cpp source', style: Tk.uiSmall.copyWith(color: Tk.text)),
-                    ],
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _selected.label,
+                    style: Tk.ui.copyWith(fontSize: 15, fontWeight: FontWeight.w600, color: Tk.textStrong),
                   ),
-                ),
-                const Spacer(),
-                OptionPill(label: '.h', active: _headerExt == '.h', onTap: () => setState(() => _headerExt = '.h')),
-                const SizedBox(width: 4),
-                OptionPill(label: '.hpp', active: _headerExt == '.hpp', onTap: () => setState(() => _headerExt = '.hpp')),
-              ],
+                  const SizedBox(height: 2),
+                  Text(_subtitleFor(_selected), style: Tk.uiSmall.copyWith(color: Tk.textMuted)),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _name,
+                    autofocus: true,
+                    style: Tk.code.copyWith(fontSize: 13),
+                    decoration: InputDecoration(
+                      labelText: 'Name',
+                      hintText: _selected.id == 'empty' ? 'main.c, notes.txt, src/util.cpp' : 'Player',
+                      errorText: _error,
+                    ),
+                    onChanged: (_) => setState(() => _error = null),
+                    onSubmitted: (_) => _submit(),
+                  ),
+                  if (_selected.supportsNamespace) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _namespace,
+                      style: Tk.code.copyWith(fontSize: 12.5),
+                      decoration: const InputDecoration(
+                        labelText: 'Namespace (optional)',
+                        hintText: 'app::core',
+                      ),
+                      onChanged: (_) => setState(() => _error = null),
+                      onSubmitted: (_) => _submit(),
+                    ),
+                  ],
+                  if (_selected.isCppClass) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        InkWell(
+                          onTap: () => setState(() => _createPair = !_createPair),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: Checkbox(
+                                  value: _createPair,
+                                  onChanged: (v) => setState(() => _createPair = v ?? true),
+                                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text('Create .cpp source', style: Tk.uiSmall.copyWith(color: Tk.text)),
+                            ],
+                          ),
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            OptionPill(label: '.h', active: _headerExt == '.h', onTap: () => setState(() => _headerExt = '.h')),
+                            const SizedBox(width: 4),
+                            OptionPill(label: '.hpp', active: _headerExt == '.hpp', onTap: () => setState(() => _headerExt = '.hpp')),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ],
-          const Spacer(),
+          ),
+          const SizedBox(height: 8),
           Text(
             _previewText(),
             maxLines: 1,
@@ -321,6 +319,56 @@ class _NewFileDialogState extends State<_NewFileDialog> {
           const SizedBox(width: 8),
           PrimaryButton(label: 'Create', onPressed: _submit),
         ],
+      ),
+    );
+  }
+}
+
+class _KindRow extends StatefulWidget {
+  const _KindRow({required this.kind, required this.selected, required this.onTap});
+
+  final NewFileKind kind;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_KindRow> createState() => _KindRowState();
+}
+
+class _KindRowState extends State<_KindRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = widget.kind;
+    final sel = widget.selected;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: sel ? Tk.listActive : (_hover ? Tk.hover : Colors.transparent),
+            border: Border(left: BorderSide(color: sel ? Tk.accent : Colors.transparent, width: 2)),
+          ),
+          child: Row(
+            children: [
+              LangBadge(path: k.badgePath),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  k.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Tk.ui.copyWith(color: sel || _hover ? Tk.textStrong : Tk.text),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

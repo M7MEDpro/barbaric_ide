@@ -41,6 +41,7 @@ class IdeController extends ChangeNotifier {
   IdeController(this.settings) {
     runner = Runner(console);
     console.onDiagnostic = diagnostics.add;
+    _rebuildExtensionCache();
   }
 
   final Settings settings;
@@ -177,6 +178,7 @@ class IdeController extends ChangeNotifier {
     flutter.clear();
     if (sidebarTab == SidebarTab.flutter) sidebarTab = SidebarTab.explorer;
     settings.lastFolder = null;
+    _rebuildExtensionCache();
     _persistNow();
     notifyListeners();
   }
@@ -521,20 +523,30 @@ class IdeController extends ChangeNotifier {
 
   // --- Extensions & Adaptive Tooling --------------------------------------
 
-  List<ExtensionState> get extensionStates {
+  List<ExtensionState> _extensionStates = const [];
+  Set<ExtensionId> _activeExtensions = const {};
+
+  void _rebuildExtensionCache() {
     final disabled = settings.disabledExtensions.toSet();
-    return [
-      for (final ext in builtInExtensions)
-        ExtensionState(
-          extension: ext,
-          compatible: workspace != null && ext.matches(projectProfile),
-          userDisabled: disabled.contains(ext.id.name),
-        ),
-    ];
+    final states = <ExtensionState>[];
+    final activeSet = <ExtensionId>{};
+    for (final ext in builtInExtensions) {
+      final compatible = workspace != null && ext.matches(projectProfile);
+      final st = ExtensionState(
+        extension: ext,
+        compatible: compatible,
+        userDisabled: disabled.contains(ext.id.name),
+      );
+      states.add(st);
+      if (st.active) activeSet.add(ext.id);
+    }
+    _extensionStates = List.unmodifiable(states);
+    _activeExtensions = Set.unmodifiable(activeSet);
   }
 
-  bool isExtensionActive(ExtensionId id) =>
-      extensionStates.any((s) => s.extension.id == id && s.active);
+  List<ExtensionState> get extensionStates => _extensionStates;
+
+  bool isExtensionActive(ExtensionId id) => _activeExtensions.contains(id);
 
   void toggleExtension(ExtensionId id) {
     final key = id.name;
@@ -555,6 +567,7 @@ class IdeController extends ChangeNotifier {
       projectProfile = const ProjectProfile.generic();
       _rootBuildTasks = const [];
       buildTasks = const [];
+      _rebuildExtensionCache();
       flutter.clear();
       if (sidebarTab == SidebarTab.flutter) sidebarTab = SidebarTab.explorer;
       return;
@@ -565,10 +578,11 @@ class IdeController extends ChangeNotifier {
       _rootBuildTasks = detectBuildTasks(ws.root);
     }
     projectProfile = _rootProfile.withActiveFile(active?.path);
+    _rebuildExtensionCache();
 
     final combined = <BuildTask>[..._rootBuildTasks];
     final seen = combined.map((t) => t.command).toSet();
-    for (final st in extensionStates) {
+    for (final st in _extensionStates) {
       if (!st.active) continue;
       for (final t in st.extension.tasksBuilder(projectProfile, ws.root)) {
         if (seen.add(t.command)) combined.add(t);
@@ -587,6 +601,8 @@ class IdeController extends ChangeNotifier {
   void trimResources() {
     workspace?.trimCache();
     console.trimMemory();
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
     notify('Trimmed workspace and console caches');
   }
 

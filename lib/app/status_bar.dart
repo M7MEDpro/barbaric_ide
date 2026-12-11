@@ -137,7 +137,11 @@ class StatusBar extends ConsumerWidget {
                           );
                         },
                       ),
-                      _Seg(child: Text('Spaces: ${ide.settings.tabSize}', style: _s)),
+                      _Seg(
+                        onTap: () => ide.updateSettings((s) => s.tabSize = s.tabSize == 2 ? 4 : 2),
+                        tooltip: 'Toggle indentation width (2 / 4 spaces)',
+                        child: Text('Spaces: ${ide.settings.tabSize}', style: _s),
+                      ),
                       _Seg(child: Text(doc.lineEnding == '\r\n' ? 'CRLF' : 'LF', style: _s)),
                       _Seg(child: Text('UTF-8', style: _s)),
                       _Seg(child: Text(doc.language.name, style: _s)),

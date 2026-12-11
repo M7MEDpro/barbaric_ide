@@ -71,7 +71,7 @@ class _ProblemsViewState extends ConsumerState<ProblemsView> {
           child: Row(
             children: [
               OptionPill(
-                label: 'All (${store.errorCount + store.warningCount})',
+                label: 'All (${store.totalCount})',
                 active: _filter == null,
                 onTap: () => setState(() => _filter = null),
               ),
@@ -87,6 +87,14 @@ class _ProblemsViewState extends ConsumerState<ProblemsView> {
                 active: _filter == Severity.warning,
                 onTap: () => setState(() => _filter = _filter == Severity.warning ? null : Severity.warning),
               ),
+              if (store.noteCount > 0) ...[
+                const SizedBox(width: 6),
+                OptionPill(
+                  label: 'Notes (${store.noteCount})',
+                  active: _filter == Severity.note,
+                  onTap: () => setState(() => _filter = _filter == Severity.note ? null : Severity.note),
+                ),
+              ],
             ],
           ),
         ),
@@ -177,7 +185,11 @@ class _ProblemRowState extends State<_ProblemRow> {
             child: Row(
               children: [
                 Icon(
-                  d.severity == Severity.error ? Icons.error_outline_rounded : Icons.warning_amber_rounded,
+                  switch (d.severity) {
+                    Severity.error => Icons.error_outline_rounded,
+                    Severity.warning => Icons.warning_amber_rounded,
+                    Severity.note => Icons.info_outline_rounded,
+                  },
                   size: 14,
                   color: color,
                 ),

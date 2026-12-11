@@ -12,6 +12,7 @@ import 'package:simple_ide/features/git/git_service.dart';
 import 'package:simple_ide/features/runner/languages.dart';
 import 'package:simple_ide/features/runner/runner.dart';
 import 'package:simple_ide/features/settings/settings.dart';
+import 'package:simple_ide/features/settings/toolchain_installer.dart';
 import 'package:simple_ide/features/explorer/workspace.dart';
 import 'package:simple_ide/features/extensions/extension_registry.dart';
 import 'package:simple_ide/features/extensions/flutter_service.dart';
@@ -703,5 +704,68 @@ func (s *Server) Start() {}
     expect(diff, contains('+alpha'));
     expect(diff, contains('+beta'));
     tmp.deleteSync(recursive: true);
+  });
+
+  test('DiagnosticsStore tracks noteCount and totalCount', () {
+    final store = DiagnosticsStore();
+    const file = r'C:\proj\main.dart';
+    store.replaceFile(file, const [
+      Diagnostic(path: file, line: 1, column: 1, severity: Severity.error, message: 'e'),
+      Diagnostic(path: file, line: 2, column: 1, severity: Severity.warning, message: 'w'),
+      Diagnostic(path: file, line: 3, column: 1, severity: Severity.note, message: 'n'),
+    ]);
+    expect(store.errorCount, 1);
+    expect(store.warningCount, 1);
+    expect(store.noteCount, 1);
+    expect(store.totalCount, 3);
+    store.dispose();
+  });
+
+  test('ToolchainInstaller resolves winget and Flutter SDK specs accurately', () {
+    final py = ToolchainInstaller.specFor('python')!;
+    final pyCmd = ToolchainInstaller.buildCommand(py);
+    expect(pyCmd.executable, 'winget');
+    expect(pyCmd.arguments, contains('Python.Python.3.13'));
+
+    final gcc = ToolchainInstaller.specFor('gcc')!;
+    expect(gcc.wingetId, 'BrechtSanders.WinLibs.POSIX.UCRT');
+    expect(ToolchainInstaller.specFor('g++')?.wingetId, gcc.wingetId);
+    expect(ToolchainInstaller.specFor('dart')?.wingetId, 'Google.DartSDK');
+    expect(ToolchainInstaller.specFor('git')?.wingetId, 'Git.Git');
+
+    final fl = ToolchainInstaller.specFor('flutter')!;
+    final flCmd = ToolchainInstaller.buildCommand(fl);
+    expect(fl.isFlutterScript, isTrue);
+    expect(flCmd.executable, 'powershell');
+    expect(flCmd.arguments.last, contains('releases_windows.json'));
+  });
+
+  test('Workspace caches visibleRows and scans allFilesAsync off-thread', () async {
+    final tmp = Directory.systemTemp.createTempSync('sid_async_ws');
+    final sub = Directory(p.join(tmp.path, 'lib'))..createSync();
+    File(p.join(sub.path, 'app.dart')).writeAsStringSync('void main() {}\n');
+
+    final ws = Workspace(tmp.path);
+    final rows1 = ws.visibleRows();
+    final rows2 = ws.visibleRows();
+    expect(identical(rows1, rows2), isTrue);
+
+    ws.toggle(sub.path);
+    final rows3 = ws.visibleRows();
+    expect(identical(rows1, rows3), isFalse);
+
+    final files = await ws.allFilesAsync();
+    expect(files.length, 1);
+    expect(p.basename(files.first), 'app.dart');
+
+    ws.dispose();
+    tmp.deleteSync(recursive: true);
+  });
+
+  test('extractSymbolsIndexed matches extractSymbols without joining text', () {
+    const lines = ['class Foo {', '  void bar() {}', '}'];
+    final a = extractSymbols(lines.join('\n'), 'dart');
+    final b = extractSymbolsIndexed(lines.length, (i) => lines[i], 'dart');
+    expect(b.map((s) => (s.name, s.kind, s.line)), a.map((s) => (s.name, s.kind, s.line)));
   });
 }

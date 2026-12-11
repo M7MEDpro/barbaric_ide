@@ -8,6 +8,8 @@ import 'package:simple_ide/shared/tokens.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  PaintingBinding.instance.imageCache.maximumSize = 64;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 16 << 20;
   final ide = IdeController(Settings.load());
   runApp(BarbaricIdeApp(controller: ide));
   ide.restoreSession();

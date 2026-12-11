@@ -49,6 +49,7 @@ final _goLike = RegExp(r'^\s*((?:\./)?[^:*?"<>|\s]+?\.go):(\d+):(\d+):');
  * @return the location, or null when the line holds none
  */
 SourceLink? parseSourceLink(String text, String cwd, {bool Function(String)? exists}) {
+  if (!text.contains(':') && !text.contains('line ') && !text.contains('-->')) return null;
   exists ??= (path) => File(path).existsSync();
   SourceLink? build(String file, String line, String? col, Severity sev) {
     var path = file.trim();
@@ -101,6 +102,15 @@ class ConsoleBuffer extends ChangeNotifier {
   ConsoleLine? _openOut;
   ConsoleLine? _openErr;
   Timer? _notifyTimer;
+  final Map<String, bool> _existsCache = {};
+
+  bool _existsCached(String path) {
+    final cached = _existsCache[path];
+    if (cached != null) return cached;
+    final found = File(path).existsSync();
+    if (_existsCache.length < 256) _existsCache[path] = found;
+    return found;
+  }
 
   void write(String chunk, LineKind kind) {
     if (chunk.isEmpty) return;
@@ -167,8 +177,8 @@ class ConsoleBuffer extends ChangeNotifier {
     if (line._scanned) return;
     line._scanned = true;
     if (line.kind != LineKind.stdout && line.kind != LineKind.stderr) return;
-    line.link = parseSourceLink(line.text, cwd);
-    final d = (_parser ??= DiagnosticParser(cwd)).feed(line.text);
+    line.link = parseSourceLink(line.text, cwd, exists: _existsCached);
+    final d = (_parser ??= DiagnosticParser(cwd, exists: _existsCached)).feed(line.text);
     if (d == null) return;
     if (d.severity == Severity.error) errors++;
     if (d.severity == Severity.warning) warnings++;
@@ -189,6 +199,7 @@ class ConsoleBuffer extends ChangeNotifier {
       lines.removeRange(0, lines.length - 500);
       notifyListeners();
     }
+    _existsCache.clear();
     _parser = null;
   }
 
@@ -199,7 +210,8 @@ class ConsoleBuffer extends ChangeNotifier {
   void resetDiagnostics() {
     errors = 0;
     warnings = 0;
-    _parser = DiagnosticParser(cwd);
+    _existsCache.clear();
+    _parser = DiagnosticParser(cwd, exists: _existsCached);
     _schedule();
   }
 
@@ -207,6 +219,7 @@ class ConsoleBuffer extends ChangeNotifier {
     lines.clear();
     _openOut = null;
     _openErr = null;
+    _existsCache.clear();
     _parser = null;
     errors = 0;
     warnings = 0;

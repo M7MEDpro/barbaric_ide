@@ -98,7 +98,7 @@ class _ProjectBanner extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.auto_awesome_outlined, size: 15, color: Tk.accent),
+              const Icon(Icons.layers_outlined, size: 15, color: Tk.accent),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(

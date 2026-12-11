@@ -76,11 +76,15 @@ class ActivityRail extends ConsumerWidget {
                       activeColor: Tk.flutterBlue,
                       onTap: () => ide.selectSidebar(SidebarTab.flutter),
                     ),
-                  _RailItem(
-                    icon: Icons.terminal_rounded,
-                    tooltip: 'Console (Ctrl+J)',
-                    active: hasWs && ide.settings.consoleVisible,
-                    onTap: hasWs ? ide.toggleConsole : null,
+                  ListenableBuilder(
+                    listenable: ide.runner,
+                    builder: (context, _) => _RailItem(
+                      icon: Icons.terminal_rounded,
+                      tooltip: 'Console (Ctrl+J)',
+                      active: hasWs && ide.settings.consoleVisible,
+                      badge: ide.runner.busy,
+                      onTap: hasWs ? ide.toggleConsole : null,
+                    ),
                   ),
                 ],
               ),
@@ -101,6 +105,7 @@ class _RailItem extends StatefulWidget {
     required this.onTap,
     this.active = false,
     this.activeColor = Tk.accent,
+    this.badge = false,
   });
 
   final IconData icon;
@@ -108,6 +113,7 @@ class _RailItem extends StatefulWidget {
   final VoidCallback? onTap;
   final bool active;
   final Color activeColor;
+  final bool badge;
 
   @override
   State<_RailItem> createState() => _RailItemState();
@@ -133,17 +139,33 @@ class _RailItemState extends State<_RailItem> {
           child: Container(
             height: 40,
             decoration: BoxDecoration(
+              color: enabled && _hover ? Tk.hover.withValues(alpha: 0.45) : Colors.transparent,
               border: Border(left: BorderSide(color: widget.active ? widget.activeColor : Colors.transparent, width: 2)),
             ),
             alignment: Alignment.center,
-            child: Icon(
-              widget.icon,
-              size: 21,
-              color: !enabled
-                  ? Tk.textFaint.withValues(alpha: 0.5)
-                  : widget.active || _hover
-                      ? Tk.textStrong
-                      : Tk.textMuted,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  widget.icon,
+                  size: 21,
+                  color: !enabled
+                      ? Tk.textFaint.withValues(alpha: 0.5)
+                      : widget.active || _hover
+                          ? Tk.textStrong
+                          : Tk.textMuted,
+                ),
+                if (widget.badge)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(color: Tk.accent, shape: BoxShape.circle),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),

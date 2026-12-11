@@ -80,6 +80,9 @@ class DiagnosticParser {
    * @return the diagnostic this line completes, or null
    */
   Diagnostic? feed(String line) {
+    if (!line.contains(':') && !line.contains('line ') && !line.contains('-->') && !line.contains('|')) {
+      return null;
+    }
     Diagnostic? make(String file, String ln, String? col, Severity sev, String msg) {
       final path = _resolve(file);
       if (path == null) return null;
@@ -226,6 +229,8 @@ class DiagnosticsStore extends ChangeNotifier {
 
   int get errorCount => _byFile.values.fold(0, (n, l) => n + l.where((d) => d.severity == Severity.error).length);
   int get warningCount => _byFile.values.fold(0, (n, l) => n + l.where((d) => d.severity == Severity.warning).length);
+  int get noteCount => _byFile.values.fold(0, (n, l) => n + l.where((d) => d.severity == Severity.note).length);
+  int get totalCount => _byFile.values.fold(0, (n, l) => n + l.length);
   bool get isEmpty => _byFile.isEmpty;
 
   void add(Diagnostic d) {

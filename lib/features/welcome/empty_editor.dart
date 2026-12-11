@@ -38,28 +38,34 @@ class EmptyEditor extends StatelessWidget {
     return Container(
       color: Tk.editor,
       alignment: Alignment.center,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Opacity(opacity: 0.25, child: AppMark(size: 42)),
-            const SizedBox(height: 20),
-            for (final (label, keys, onTap) in rows)
-              _EmptyActionRow(label: label, keys: keys, onTap: onTap),
-          ],
-        ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final compact = box.maxWidth < 330;
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Opacity(opacity: 0.25, child: AppMark(size: 42)),
+                const SizedBox(height: 20),
+                for (final (label, keys, onTap) in rows)
+                  _EmptyActionRow(label: label, keys: keys, onTap: onTap, compact: compact),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 }
 
 class _EmptyActionRow extends StatefulWidget {
-  const _EmptyActionRow({required this.label, required this.keys, this.onTap});
+  const _EmptyActionRow({required this.label, required this.keys, this.onTap, this.compact = false});
 
   final String label;
   final String keys;
   final VoidCallback? onTap;
+  final bool compact;
 
   @override
   State<_EmptyActionRow> createState() => _EmptyActionRowState();
@@ -82,24 +88,34 @@ class _EmptyActionRowState extends State<_EmptyActionRow> {
             color: _hover && widget.onTap != null ? Tk.hover : Colors.transparent,
             borderRadius: Tk.radius,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 170,
-                child: Text(
+          child: widget.compact
+              ? Text(
                   widget.label,
-                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: Tk.ui.copyWith(color: _hover ? Tk.textStrong : Tk.textMuted),
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 170,
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: Tk.ui.copyWith(color: _hover ? Tk.textStrong : Tk.textMuted),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    SizedBox(
+                      width: 110,
+                      child: Align(alignment: Alignment.centerLeft, child: KeyHint(widget.keys)),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 14),
-              SizedBox(
-                width: 110,
-                child: Align(alignment: Alignment.centerLeft, child: KeyHint(widget.keys)),
-              ),
-            ],
-          ),
         ),
       ),
     );

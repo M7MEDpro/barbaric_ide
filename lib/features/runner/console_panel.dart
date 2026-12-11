@@ -6,6 +6,7 @@ import 'package:simple_ide/app/ide_controller.dart';
 import 'package:simple_ide/features/runner/console_input_row.dart';
 import 'package:simple_ide/features/runner/console_line_view.dart';
 import 'package:simple_ide/features/runner/run_state_chip.dart';
+import 'package:simple_ide/features/runner/runner.dart';
 import 'package:simple_ide/shared/tokens.dart';
 import 'package:simple_ide/features/diagnostics/problems_view.dart';
 import 'package:simple_ide/shared/widgets.dart';
@@ -185,23 +186,27 @@ class _Header extends StatelessWidget {
                     ListenableBuilder(
                       listenable: ide.diagnostics,
                       builder: (context, _) {
-                        final n = ide.diagnostics.errorCount + ide.diagnostics.warningCount;
+                        final c = ide.diagnostics;
                         return _TabLabel(
                           label: 'Problems',
-                          count: n,
-                          countColor: ide.diagnostics.errorCount > 0 ? Tk.error : Tk.warning,
+                          count: c.totalCount,
+                          countColor: c.errorCount > 0 ? Tk.error : (c.warningCount > 0 ? Tk.warning : Tk.info),
                           active: !console,
                           onTap: () => ide.bottomTab.value = BottomTab.problems,
                         );
                       },
                     ),
-                    if (box.maxWidth >= 320) ...[
-                      const SizedBox(width: 12),
+                    if (box.maxWidth >= 320)
                       ListenableBuilder(
                         listenable: ide.runner,
-                        builder: (context, _) => RunStateChip(runner: ide.runner, compact: box.maxWidth < 480),
+                        builder: (context, _) {
+                          if (ide.runner.status == RunStatus.idle) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.only(left: 12),
+                            child: RunStateChip(runner: ide.runner, compact: box.maxWidth < 480),
+                          );
+                        },
                       ),
-                    ],
                   ],
                 ),
                 Row(

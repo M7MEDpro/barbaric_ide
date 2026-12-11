@@ -37,6 +37,7 @@ class _Place {
 class _FolderPickerState extends State<_FolderPicker> {
   late String _dir;
   final _path = TextEditingController();
+  final _pathFocus = FocusNode(debugLabel: 'folder-picker-path');
   final _scroll = ScrollController();
   List<Directory> _children = [];
   String? _selected;
@@ -68,6 +69,7 @@ class _FolderPickerState extends State<_FolderPicker> {
   @override
   void dispose() {
     _path.dispose();
+    _pathFocus.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -121,122 +123,135 @@ class _FolderPickerState extends State<_FolderPicker> {
         bindings: {
           const SingleActivator(LogicalKeyboardKey.backspace, alt: true): _up,
           const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): _up,
+          const SingleActivator(LogicalKeyboardKey.enter): () {
+            if (_pathFocus.hasFocus) return;
+            if (_selected != null) {
+              _go(_selected!);
+            } else {
+              Navigator.pop(context, _choice);
+            }
+          },
         },
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760, maxHeight: 520),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 16, 12),
-                child: Row(
-                  children: [
-                    Text('Open folder', style: Tk.ui.copyWith(fontSize: 15, fontWeight: FontWeight.w600, color: Tk.textStrong)),
-                    const Spacer(),
-                    IconBtn(icon: Icons.close_rounded, tooltip: 'Cancel', onPressed: () => Navigator.pop(context)),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    IconBtn(icon: Icons.arrow_upward_rounded, tooltip: 'Parent folder (Alt+Up)', onPressed: _up, box: 32),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextField(
-                        controller: _path,
-                        style: Tk.code.copyWith(fontSize: 12.5),
-                        decoration: const InputDecoration(hintText: 'Type a path and press Enter'),
-                        onSubmitted: (v) {
-                          final t = v.trim().replaceAll('"', '');
-                          if (Directory(t).existsSync()) {
-                            _go(t);
-                          } else {
-                            setState(() => _error = 'No folder at $t');
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: Container(
-                  decoration: const BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: Tk.border))),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(
-                        width: 180,
-                        child: ListView(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          children: [
-                            for (final pl in _places)
-                              _Row(
-                                icon: pl.icon,
-                                label: pl.label,
-                                selected: p.equals(pl.path, _dir),
-                                onTap: () => _go(pl.path),
-                              ),
-                          ],
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final compact = box.maxWidth < 560;
+              final narrow = box.maxWidth < 520;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DialogHeader(title: 'Open folder', onClose: () => Navigator.pop(context)),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(
+                      children: [
+                        IconBtn(icon: Icons.arrow_upward_rounded, tooltip: 'Parent folder (Alt+Up)', onPressed: _up, box: 32),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: TextField(
+                            controller: _path,
+                            focusNode: _pathFocus,
+                            style: Tk.code.copyWith(fontSize: 12.5),
+                            decoration: const InputDecoration(hintText: 'Type a path and press Enter'),
+                            onSubmitted: (v) {
+                              final t = v.trim().replaceAll('"', '');
+                              if (Directory(t).existsSync()) {
+                                _go(t);
+                              } else {
+                                setState(() => _error = 'No folder at $t');
+                              }
+                            },
+                          ),
                         ),
-                      ),
-                      const VerticalDivider(width: 1, color: Tk.border),
-                      Expanded(
-                        child: _children.isEmpty
-                            ? Center(child: Text('No folders here', style: Tk.ui.copyWith(color: Tk.textFaint)))
-                            : Scrollbar(
-                                controller: _scroll,
-                                child: ListView.builder(
-                                  controller: _scroll,
-                                  padding: const EdgeInsets.symmetric(vertical: 6),
-                                  itemExtent: 28,
-                                  itemCount: _children.length,
-                                  itemBuilder: (context, i) {
-                                    final d = _children[i];
-                                    return _Row(
-                                      icon: Icons.folder_rounded,
-                                      iconColor: const Color(0xFF8A9BB8),
-                                      label: p.basename(d.path),
-                                      selected: _selected == d.path,
-                                      onTap: () => setState(() => _selected = d.path),
-                                      onDoubleTap: () => _go(d.path),
-                                    );
-                                  },
-                                ),
-                              ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                child: Row(
-                  children: [
-                    GhostButton(label: 'New folder', onPressed: _newFolder),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        _error ?? 'Double-click a folder to look inside it.',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Tk.uiSmall.copyWith(color: _error != null ? Tk.error : Tk.textFaint),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: Container(
+                      decoration: const BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: Tk.border))),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            width: compact ? 136 : 180,
+                            child: ListView(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              children: [
+                                for (final pl in _places)
+                                  _Row(
+                                    icon: pl.icon,
+                                    label: pl.label,
+                                    selected: p.equals(pl.path, _dir),
+                                    onTap: () => _go(pl.path),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const VerticalDivider(width: 1, color: Tk.border),
+                          Expanded(
+                            child: _children.isEmpty
+                                ? Center(child: Text('No folders here', style: Tk.ui.copyWith(color: Tk.textFaint)))
+                                : Scrollbar(
+                                    controller: _scroll,
+                                    child: ListView.builder(
+                                      controller: _scroll,
+                                      padding: const EdgeInsets.symmetric(vertical: 6),
+                                      itemExtent: 28,
+                                      itemCount: _children.length,
+                                      itemBuilder: (context, i) {
+                                        final d = _children[i];
+                                        return _Row(
+                                          icon: Icons.folder_rounded,
+                                          iconColor: const Color(0xFF8A9BB8),
+                                          label: p.basename(d.path),
+                                          selected: _selected == d.path,
+                                          onTap: () => setState(() => _selected = d.path),
+                                          onDoubleTap: () => _go(d.path),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    GhostButton(label: 'Cancel', onPressed: () => Navigator.pop(context)),
-                    const SizedBox(width: 8),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 240),
-                      child: PrimaryButton(label: 'Open $choiceName', onPressed: () => Navigator.pop(context, _choice)),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(narrow ? 12 : 20, 12, narrow ? 12 : 20, 16),
+                    child: Row(
+                      children: [
+                        GhostButton(label: 'New folder', onPressed: _newFolder),
+                        if (!narrow) ...[
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              _error ?? 'Double-click a folder to look inside it.',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Tk.uiSmall.copyWith(color: _error != null ? Tk.error : Tk.textFaint),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                        ] else
+                          const Spacer(),
+                        GhostButton(label: 'Cancel', onPressed: () => Navigator.pop(context)),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          flex: narrow ? 1 : 0,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: narrow ? 140 : 240),
+                            child: PrimaryButton(label: 'Open $choiceName', onPressed: () => Navigator.pop(context, _choice)),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

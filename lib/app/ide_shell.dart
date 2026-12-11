@@ -181,6 +181,7 @@ class _IdeShellState extends ConsumerState<IdeShell> {
         i.workspace!.reveal(d.path);
       }, group: 'View'),
       PaletteCommand('Settings', () => showSettings(context), shortcut: 'Ctrl+,', group: 'Preferences'),
+      PaletteCommand('Install toolchains & SDKs', () => showSettings(context), group: 'Preferences'),
       PaletteCommand('Keyboard shortcuts', _showShortcuts, group: 'Help'),
     ];
   }
@@ -245,7 +246,7 @@ class _IdeShellState extends ConsumerState<IdeShell> {
               children: [
                 const AppMark(size: 36),
                 const SizedBox(height: 16),
-                Text('Barbaric IDE 1.0.1', style: Tk.ui.copyWith(fontSize: 18, fontWeight: FontWeight.w600, color: Tk.textStrong)),
+                Text('Barbaric IDE 1.0.2', style: Tk.ui.copyWith(fontSize: 18, fontWeight: FontWeight.w600, color: Tk.textStrong)),
                 const SizedBox(height: 8),
                 Text(
                   'A lightweight desktop IDE: code editor, file explorer, tabs, one-click run, an interactive console, '
@@ -430,7 +431,7 @@ class _IdeShellState extends ConsumerState<IdeShell> {
                     return Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        ActivityRail(actions: _actions),
+                        RepaintBoundary(child: ActivityRail(actions: _actions)),
                         if (showSidebar) ...[
                           SizedBox(
                             width: sidebarW,
@@ -472,7 +473,7 @@ class _IdeShellState extends ConsumerState<IdeShell> {
                   },
                 ),
               ),
-              StatusBar(actions: _actions),
+              RepaintBoundary(child: StatusBar(actions: _actions)),
             ],
           ),
           Positioned(right: 16, bottom: 36, child: _NoticeHost(notice: ide.notice)),
@@ -496,7 +497,7 @@ class _IdeShellState extends ConsumerState<IdeShell> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TabStrip(onNewFile: _newFile),
+        RepaintBoundary(child: TabStrip(onNewFile: _newFile)),
         const Expanded(child: EditorPane()),
       ],
     );

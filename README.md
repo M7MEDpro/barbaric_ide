@@ -27,7 +27,8 @@ Extensions activate automatically based on your workspace files and active langu
 
 ### Project & File Management
 - **File explorer (`Ctrl+B`) & Outline**: Live file-system watcher, collapsible Symbol Outline, keyboard navigation, rename (`F2`), delete, copy path, and reveal in Windows File Explorer.
-- **New Project wizard (`Ctrl+Shift+N`)**: Presets for `C`, `C++`, `Python`, `Java`, `Dart`, `Flutter`, `JavaScript`, `Go`, `Rust`, and `Empty Project` with build-tool scaffolding and live `PATH` checks.
+- **New Project wizard (`Ctrl+Shift+N`)**: Presets for `C`, `C++`, `Python`, `Java`, `Dart`, `Flutter`, `JavaScript`, `Go`, `Rust`, and `Empty Project` with build-tool scaffolding, live `PATH` checks, and one-click toolchain installation.
+- **One-Click Toolchain Installer**: Install missing compilers & SDKs (`Python`, `Flutter`, `Dart`, `GCC`/`G++`, `Java`, `Node.js`, `Go`, `Rust`, `Git`) directly from Welcome, New Project, Settings, or Source Control with live streaming logs and automatic `PATH` refresh (no IDE restart required).
 - **Smart New File popup (`Ctrl+N`)**: Context-aware templates (e.g., `C++ Class` `.h`/`.hpp` + `.cpp` pair with optional `namespace`, Java classes/interfaces/enums, Python packages).
 - **Always-on Auto-Save**: Automatically saves after idle debounce, on window focus loss, before every run, and on exit while preserving `CRLF`/`LF` line endings.
 
@@ -35,7 +36,7 @@ Extensions activate automatically based on your workspace files and active langu
 - **One-click Run (`F5`) & Stop (`Shift+F5`)**: Saves buffers, builds if needed, runs in the console, or launches interactive Flutter sessions.
 - **Per-project run configuration (`.barbaric_ide.json`)**: Override `runCommand`, `buildCommand`, working directory (`cwd`), and environment variables (`env`) via **Run → Project run config…**.
 - **Interactive console (`Ctrl+J` / `` Ctrl+` ``)**: Streams `stdout`/`stderr`, forwards `stdin` (`Ctrl+Z` EOF), clickable compiler errors, and shell mode with `cd` & history.
-- **Live Resource Monitor**: Status bar RAM readout with one-click cache trimming (**Trim Caches**).
+- **Live Resource Monitor & Performance**: Status bar RAM readout with one-click cache trimming (**Trim Caches**), bounded image cache, cached workspace tree/symbol scans, isolate-backed file indexing & search, and zero-allocation dirty checks.
 
 ### Source Control & Agent CLI
 - **Source Control (`Ctrl+Shift+G`)**: Branch & working-tree status, in-IDE unified **diff preview**, **discard changes**, stage/unstage, commit, commit & push, pull/push, remote `origin` setup, and GitHub browser link.

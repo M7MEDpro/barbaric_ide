@@ -77,22 +77,24 @@ class IdePromptsBuilder implements CodeAutocompletePromptsBuilder {
 
   List<(String word, String lower)> _pool = const [];
   DateTime _lastScan = DateTime.fromMillisecondsSinceEpoch(0);
-  int _lastLineCount = -1;
+  CodeLines? _lastCodeLines;
 
   static final _wordTail = RegExp(r'([A-Za-z_][\w:]*)$');
   static final _ident = RegExp(r'\b[A-Za-z_]\w{2,}\b');
 
   void _refreshDocWordsIfStale() {
+    final lines = controller.codeLines;
+    if (identical(lines, _lastCodeLines)) return;
     final now = DateTime.now();
-    final count = controller.lineCount;
-    if (count == _lastLineCount && now.difference(_lastScan).inMilliseconds < 800) return;
+    if (_pool.isNotEmpty && now.difference(_lastScan).inMilliseconds < 800) return;
     _lastScan = now;
-    _lastLineCount = count;
+    _lastCodeLines = lines;
 
     final seen = <String>{...?_languageSnippets[languageId]};
+    final count = lines.length;
     final limit = count < 400 ? count : 400;
     for (var i = 0; i < limit; i++) {
-      final text = controller.codeLines[i].text;
+      final text = lines[i].text;
       for (final m in _ident.allMatches(text)) {
         seen.add(m.group(0)!);
         if (seen.length >= 300) break;
@@ -142,20 +144,23 @@ class IdePromptsBuilder implements CodeAutocompletePromptsBuilder {
 }
 
 /**
- * Compact dark-themed popup listing autocomplete suggestions under the cursor.
+ * Compact dark-themed popup listing autocomplete suggestions under the cursor
+ * with matched-prefix highlighting, keyboard auto-scroll, and mouse hover.
  */
-class AutocompletePopup extends StatelessWidget implements PreferredSizeWidget {
+class AutocompletePopup extends StatefulWidget implements PreferredSizeWidget {
   const AutocompletePopup({
     super.key,
     required this.notifier,
     required this.onSelected,
+    this.languageId = '',
   });
 
   final ValueNotifier<CodeAutocompleteEditingValue> notifier;
   final ValueChanged<CodeAutocompleteResult> onSelected;
+  final String languageId;
 
   static const _rowH = 26.0;
-  static const _width = 240.0;
+  static const _width = 250.0;
 
   @override
   Size get preferredSize {
@@ -164,11 +169,57 @@ class AutocompletePopup extends StatelessWidget implements PreferredSizeWidget {
   }
 
   @override
+  State<AutocompletePopup> createState() => _AutocompletePopupState();
+}
+
+class _AutocompletePopupState extends State<AutocompletePopup> {
+  final _scroll = ScrollController();
+  late final Set<String> _keywords = {...?_languageSnippets[widget.languageId]};
+  int _hoverIdx = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.notifier.addListener(_syncScroll);
+  }
+
+  @override
+  void didUpdateWidget(AutocompletePopup old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.notifier, widget.notifier)) {
+      old.notifier.removeListener(_syncScroll);
+      widget.notifier.addListener(_syncScroll);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.notifier.removeListener(_syncScroll);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _syncScroll() {
+    if (!_scroll.hasClients) return;
+    final idx = widget.notifier.value.index;
+    final top = idx * AutocompletePopup._rowH;
+    final bottom = top + AutocompletePopup._rowH;
+    final viewTop = _scroll.offset;
+    final viewBottom = viewTop + _scroll.position.viewportDimension;
+    if (top < viewTop) {
+      _scroll.jumpTo(top);
+    } else if (bottom > viewBottom) {
+      _scroll.jumpTo(bottom - _scroll.position.viewportDimension);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<CodeAutocompleteEditingValue>(
-      valueListenable: notifier,
+      valueListenable: widget.notifier,
       builder: (context, value, _) {
         final prompts = value.prompts;
+        final query = value.input.toLowerCase();
         return Material(
           color: Tk.raised,
           elevation: 10,
@@ -178,33 +229,64 @@ class AutocompletePopup extends StatelessWidget implements PreferredSizeWidget {
             side: BorderSide(color: Tk.borderStrong),
           ),
           child: SizedBox(
-            width: _width,
-            height: (prompts.length.clamp(1, 8)) * _rowH + 8,
+            width: AutocompletePopup._width,
+            height: (prompts.length.clamp(1, 8)) * AutocompletePopup._rowH + 8,
             child: ListView.builder(
+              controller: _scroll,
               padding: const EdgeInsets.symmetric(vertical: 4),
-              itemExtent: _rowH,
+              itemExtent: AutocompletePopup._rowH,
               itemCount: prompts.length,
               itemBuilder: (context, i) {
+                final word = prompts[i].word;
                 final active = i == value.index;
-                return GestureDetector(
-                  onTap: () => onSelected(
-                    CodeAutocompleteResult(
-                      input: value.input,
-                      word: prompts[i].word,
-                      selection: TextSelection.collapsed(offset: prompts[i].word.length - value.input.length),
+                final hovered = i == _hoverIdx;
+                final isKw = _keywords.contains(word);
+                final matchAt = query.isEmpty ? -1 : word.toLowerCase().indexOf(query);
+                final baseStyle = Tk.code.copyWith(fontSize: 12.5, color: active ? Tk.textStrong : Tk.text);
+
+                return MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  onEnter: (_) => setState(() => _hoverIdx = i),
+                  onExit: (_) {
+                    if (_hoverIdx == i) setState(() => _hoverIdx = -1);
+                  },
+                  child: GestureDetector(
+                    onTap: () => widget.onSelected(
+                      CodeAutocompleteResult(
+                        input: value.input,
+                        word: word,
+                        selection: TextSelection.collapsed(offset: word.length - value.input.length),
+                      ),
                     ),
-                  ),
-                  child: Container(
-                    color: active ? Tk.listActive : Colors.transparent,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      prompts[i].word,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Tk.code.copyWith(
-                        fontSize: 12.5,
-                        color: active ? Tk.textStrong : Tk.text,
+                    child: Container(
+                      color: active ? Tk.listActive : (hovered ? Tk.hover : Colors.transparent),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: matchAt >= 0
+                                ? Text.rich(
+                                    TextSpan(
+                                      style: baseStyle,
+                                      children: [
+                                        if (matchAt > 0) TextSpan(text: word.substring(0, matchAt)),
+                                        TextSpan(
+                                          text: word.substring(matchAt, matchAt + query.length),
+                                          style: const TextStyle(color: Tk.accent, fontWeight: FontWeight.w700),
+                                        ),
+                                        if (matchAt + query.length < word.length)
+                                          TextSpan(text: word.substring(matchAt + query.length)),
+                                      ],
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  )
+                                : Text(word, maxLines: 1, overflow: TextOverflow.ellipsis, style: baseStyle),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(isKw ? 'kw' : 'id', style: Tk.uiSmall.copyWith(fontSize: 10.5, color: Tk.textFaint)),
+                        ],
                       ),
                     ),
                   ),

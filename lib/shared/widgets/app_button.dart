@@ -15,19 +15,24 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final style = FilledButton.styleFrom(
+      backgroundColor: danger ? Tk.error : Tk.accent,
+      foregroundColor: Tk.accentInk,
+      disabledBackgroundColor: Tk.hover,
+      textStyle: Tk.ui.copyWith(fontWeight: FontWeight.w600),
+      padding: EdgeInsets.only(left: icon == null ? 16 : 12, right: 16),
+      minimumSize: const Size(0, 32),
+      shape: const RoundedRectangleBorder(borderRadius: Tk.radius),
+    );
+    final text = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis);
+    if (icon == null) {
+      return FilledButton(onPressed: onPressed, style: style, child: text);
+    }
     return FilledButton.icon(
       onPressed: onPressed,
-      icon: icon == null ? const SizedBox.shrink() : Icon(icon, size: 16),
-      label: Text(label),
-      style: FilledButton.styleFrom(
-        backgroundColor: danger ? Tk.error : Tk.accent,
-        foregroundColor: Tk.accentInk,
-        disabledBackgroundColor: Tk.hover,
-        textStyle: Tk.ui.copyWith(fontWeight: FontWeight.w600),
-        padding: EdgeInsets.only(left: icon == null ? 16 : 12, right: 16),
-        minimumSize: const Size(0, 32),
-        shape: const RoundedRectangleBorder(borderRadius: Tk.radius),
-      ),
+      icon: Icon(icon, size: 16),
+      label: text,
+      style: style,
     );
   }
 }
@@ -53,7 +58,7 @@ class GhostButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: const RoundedRectangleBorder(borderRadius: Tk.radius),
       ),
-      child: Text(label),
+      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
   }
 }

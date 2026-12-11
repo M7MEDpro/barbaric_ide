@@ -16,13 +16,16 @@ enum SaveState { saved, dirty, saving, failed }
  */
 class EditorDocument extends ChangeNotifier {
   EditorDocument._(
-    this.path,
+    String path,
     String text,
     this.lineEnding, {
     required this.byteLength,
     this.binary = false,
     this.readOnly = false,
-  }) : _savedText = text {
+  })  : _path = path,
+        _name = p.basename(path),
+        _language = languageFor(path),
+        _savedText = text {
     controller = CodeLineEditingController(
       codeLines: CodeLines.fromText(text),
       spanBuilder: ({required context, required index, required codeLine, required textSpan, required style}) =>
@@ -62,8 +65,15 @@ class EditorDocument extends ChangeNotifier {
   static Future<EditorDocument> open(String path) async {
     final file = File(path);
     final bytes = await file.readAsBytes();
-    final probe = bytes.length > 8000 ? bytes.sublist(0, 8000) : bytes;
-    if (probe.contains(0)) {
+    final probeLimit = bytes.length < 8000 ? bytes.length : 8000;
+    var hasNull = false;
+    for (var i = 0; i < probeLimit; i++) {
+      if (bytes[i] == 0) {
+        hasNull = true;
+        break;
+      }
+    }
+    if (hasNull) {
       return EditorDocument._(path, '', '\n', byteLength: bytes.length, binary: true, readOnly: true);
     }
     var text = utf8.decode(bytes, allowMalformed: true);
@@ -79,7 +89,17 @@ class EditorDocument extends ChangeNotifier {
     );
   }
 
-  String path;
+  String _path;
+  String _name;
+  Language _language;
+
+  String get path => _path;
+  set path(String v) {
+    _path = v;
+    _name = p.basename(v);
+    _language = languageFor(v);
+  }
+
   late final CodeLineEditingController controller;
   final String lineEnding;
   final int byteLength;
@@ -95,8 +115,8 @@ class EditorDocument extends ChangeNotifier {
   double scrollTop = 0;
   double scrollLeft = 0;
 
-  String get name => p.basename(path);
-  Language get language => languageFor(path);
+  String get name => _name;
+  Language get language => _language;
   SaveState get state => _state;
   bool get isDirty => _dirty;
   bool _dirty = false;
@@ -135,6 +155,14 @@ class EditorDocument extends ChangeNotifier {
    */
   Future<bool> save({bool force = false}) async {
     if (binary || readOnly) return true;
+    if (!force && identical(controller.codeLines, _savedLines)) {
+      if (_dirty || _state != SaveState.saved) {
+        _dirty = false;
+        _state = SaveState.saved;
+        notifyListeners();
+      }
+      return true;
+    }
     final text = controller.text;
     if (!force && text == _savedText) {
       _savedLines = controller.codeLines;

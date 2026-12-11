@@ -73,12 +73,17 @@ class FindPanel extends StatelessWidget implements PreferredSizeWidget {
                     ],
                   ),
                 ),
-                SizedBox(
-                  width: 74,
-                  child: Text(
-                    count,
-                    textAlign: TextAlign.center,
-                    style: Tk.uiSmall.copyWith(color: r == null && count.isNotEmpty ? Tk.error : Tk.textMuted),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 56, maxWidth: 80),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      count,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Tk.uiSmall.copyWith(color: r == null && count.isNotEmpty ? Tk.error : Tk.textMuted),
+                    ),
                   ),
                 ),
                 IconBtn(
@@ -156,7 +161,7 @@ class _Field extends StatelessWidget {
   }
 }
 
-class _Toggle extends StatelessWidget {
+class _Toggle extends StatefulWidget {
   const _Toggle({required this.label, required this.tooltip, required this.on, required this.onTap});
 
   final String label;
@@ -165,22 +170,35 @@ class _Toggle extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_Toggle> createState() => _ToggleState();
+}
+
+class _ToggleState extends State<_Toggle> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
+    final on = widget.on;
     return Tooltip(
-      message: tooltip,
-      child: GestureDetector(
-        onTap: onTap,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
           child: Container(
             margin: const EdgeInsets.only(right: 3),
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
             decoration: BoxDecoration(
-              color: on ? Tk.accent.withValues(alpha: 0.18) : Colors.transparent,
+              color: on ? Tk.accent.withValues(alpha: 0.18) : (_hover ? Tk.hover : Colors.transparent),
               borderRadius: Tk.radius,
               border: Border.all(color: on ? Tk.accent : Colors.transparent),
             ),
-            child: Text(label, style: Tk.code.copyWith(fontSize: 11.5, color: on ? Tk.accent : Tk.textMuted)),
+            child: Text(
+              widget.label,
+              style: Tk.code.copyWith(fontSize: 11.5, color: on ? Tk.accent : (_hover ? Tk.textStrong : Tk.textMuted)),
+            ),
           ),
         ),
       ),

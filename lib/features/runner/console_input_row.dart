@@ -30,7 +30,9 @@ class ConsoleInputRow extends StatelessWidget {
     final stdin = ide.runner.acceptsInput;
     final busyBuilding = ide.runner.status == RunStatus.building;
     final prompt = stdin ? 'stdin ›' : _shortPrompt(ide);
-    final hint = stdin ? 'input for ${ide.runner.target}' : '';
+    final hint = stdin
+        ? 'input for ${ide.runner.target}'
+        : (busyBuilding ? '' : 'Type a command or press F5 to run');
     final fs = (ide.settings.fontSize - 1).clamp(10.0, 28.0);
     return Container(
       height: 34,

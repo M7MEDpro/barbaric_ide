@@ -109,15 +109,14 @@ class _PaletteState extends State<_Palette> {
     text: widget.symbolMode ? '@ ' : (widget.commandMode ? '> ' : ''),
   );
   final _scroll = ScrollController();
-  late final List<({String full, String rel, String name, String dir})> _indexedFiles = _buildFileIndex();
+  late List<({String full, String rel, String name, String dir})> _indexedFiles = const [];
   late final Set<String> _openPaths = {
     for (final d in widget.ide.docs) p.normalize(d.path).toLowerCase(),
   };
   List<_Item> _items = [];
   int _sel = 0;
 
-  List<({String full, String rel, String name, String dir})> _buildFileIndex() {
-    final files = widget.ide.workspace?.allFiles() ?? const [];
+  List<({String full, String rel, String name, String dir})> _indexEntries(List<String> files) {
     final root = widget.ide.workspace?.root;
     return [
       for (final f in files)
@@ -135,6 +134,14 @@ class _PaletteState extends State<_Palette> {
     super.initState();
     _q.addListener(_update);
     _update();
+    final ws = widget.ide.workspace;
+    if (ws != null) {
+      ws.allFilesAsync().then((files) {
+        if (!mounted) return;
+        _indexedFiles = _indexEntries(files);
+        _update();
+      });
+    }
   }
 
   @override

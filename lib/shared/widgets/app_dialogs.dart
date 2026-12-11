@@ -40,7 +40,7 @@ class DialogHeader extends StatelessWidget {
 /**
  * Compact selectable pill used for build tools, extensions, and toggles.
  */
-class OptionPill extends StatelessWidget {
+class OptionPill extends StatefulWidget {
   const OptionPill({super.key, required this.label, required this.active, required this.onTap});
 
   final String label;
@@ -48,19 +48,32 @@ class OptionPill extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<OptionPill> createState() => _OptionPillState();
+}
+
+class _OptionPillState extends State<OptionPill> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
+    final active = widget.active;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(
-            color: active ? Tk.accent.withValues(alpha: 0.16) : Tk.editor,
+            color: active ? Tk.accent.withValues(alpha: 0.16) : (_hover ? Tk.hover : Tk.editor),
             borderRadius: Tk.radius,
             border: Border.all(color: active ? Tk.accent : Tk.borderStrong),
           ),
-          child: Text(label, style: Tk.uiSmall.copyWith(color: active ? Tk.accent : Tk.text)),
+          child: Text(
+            widget.label,
+            style: Tk.uiSmall.copyWith(color: active ? Tk.accent : (_hover ? Tk.textStrong : Tk.text)),
+          ),
         ),
       ),
     );

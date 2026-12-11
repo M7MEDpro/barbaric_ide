@@ -189,12 +189,34 @@ class TopBar extends ConsumerWidget {
                 child: showSearch
                     ? Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Center(
-                          child: _SearchBox(
-                            label: ide.workspace!.name,
-                            showShortcut: box.maxWidth >= 660,
-                            onTap: a.quickOpen,
-                          ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (box.maxWidth >= 740) ...[
+                              IconBtn(
+                                icon: Icons.arrow_back_rounded,
+                                tooltip: 'Navigate back (Alt+Left)',
+                                size: 15,
+                                box: 24,
+                                onPressed: ide.canNavigateBack ? ide.navigateBack : null,
+                              ),
+                              IconBtn(
+                                icon: Icons.arrow_forward_rounded,
+                                tooltip: 'Navigate forward (Alt+Right)',
+                                size: 15,
+                                box: 24,
+                                onPressed: ide.canNavigateForward ? ide.navigateForward : null,
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            Flexible(
+                              child: _SearchBox(
+                                label: ide.workspace!.name,
+                                showShortcut: box.maxWidth >= 660,
+                                onTap: a.quickOpen,
+                              ),
+                            ),
+                          ],
                         ),
                       )
                     : const SizedBox(),
@@ -230,34 +252,37 @@ class _SearchBoxState extends State<_SearchBox> {
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 420),
-          height: 26,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: _hover ? Tk.hover : Tk.sidebar,
-            borderRadius: Tk.radiusLg,
-            border: Border.all(color: _hover ? Tk.borderStrong : Tk.border),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.search_rounded, size: 15, color: Tk.textMuted),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Tk.ui.copyWith(color: Tk.textMuted)),
-              ),
-              if (widget.showShortcut) ...[
+    return Tooltip(
+      message: 'Go to File (Ctrl+P) · Commands (Ctrl+Shift+P) · Symbols (@)',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 420),
+            height: 26,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: _hover ? Tk.hover : Tk.sidebar,
+              borderRadius: Tk.radiusLg,
+              border: Border.all(color: _hover ? Tk.borderStrong : Tk.border),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.search_rounded, size: 15, color: Tk.textMuted),
                 const SizedBox(width: 8),
-                Text('Ctrl+P', style: Tk.uiSmall.copyWith(color: Tk.textFaint)),
+                Flexible(
+                  child: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Tk.ui.copyWith(color: Tk.textMuted)),
+                ),
+                if (widget.showShortcut) ...[
+                  const SizedBox(width: 8),
+                  Text('Ctrl+P', style: Tk.uiSmall.copyWith(color: Tk.textFaint)),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

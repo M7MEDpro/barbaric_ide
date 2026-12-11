@@ -57,7 +57,7 @@ class _SearchPanelState extends ConsumerState<SearchPanel> {
       return;
     }
     setState(() => _searching = true);
-    final files = ws.allFiles(limit: 2000);
+    final files = await ws.allFilesAsync(limit: 2000);
     final res = await searchInProject(files, q, caseSensitive: _caseSensitive);
     if (!mounted || gen != _searchGen) return;
     setState(() {

@@ -6,6 +6,8 @@ import 'package:path/path.dart' as p;
 
 import 'package:simple_ide/app/ide_controller.dart';
 import 'package:simple_ide/features/settings/settings_dialog.dart';
+import 'package:simple_ide/features/settings/toolchain_install_dialog.dart';
+import 'package:simple_ide/features/settings/toolchain_installer.dart';
 import 'package:simple_ide/features/settings/toolchains.dart';
 import 'package:simple_ide/features/welcome/app_mark.dart';
 import 'package:simple_ide/shared/tokens.dart';
@@ -38,6 +40,13 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       _lastPathKey = key;
       _tools = detectToolchains(extraPath: ide.settings.extraPath);
     }
+  }
+
+  void _rescanTools(IdeController ide) {
+    setState(() {
+      _lastPathKey = ide.settings.extraPath.join(';');
+      _tools = detectToolchains(extraPath: ide.settings.extraPath);
+    });
   }
 
   @override
@@ -115,7 +124,19 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
                   if (!snap.hasData) return const _Note('Checking PATH…');
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [for (final t in snap.data!) _ToolRow(t)],
+                    children: [
+                      for (final t in snap.data!)
+                        _ToolRow(
+                          t,
+                          onInstall: Platform.isWindows && t.found != true && ToolchainInstaller.specFor(t.command) != null
+                              ? () async {
+                                  final spec = ToolchainInstaller.specFor(t.command)!;
+                                  final ok = await showToolchainInstallDialog(context, ide, spec);
+                                  if (ok && mounted) _rescanTools(ide);
+                                }
+                              : null,
+                        ),
+                    ],
                   );
                 },
               ),
@@ -237,9 +258,10 @@ class _RowState extends State<_Row> {
 }
 
 class _ToolRow extends StatelessWidget {
-  const _ToolRow(this.t);
+  const _ToolRow(this.t, {this.onInstall});
 
   final Toolchain t;
+  final VoidCallback? onInstall;
 
   static String _sampleFile(String command) => switch (command) {
         'gcc' => 'a.c',
@@ -278,10 +300,22 @@ class _ToolRow extends StatelessWidget {
               child: Text(t.command, style: Tk.code.copyWith(fontSize: 12, color: ok ? Tk.info : Tk.textFaint)),
             ),
             Expanded(
-              child: Text(
-                ok ? t.version ?? 'installed' : 'not on PATH',
-                textAlign: TextAlign.right,
-                style: Tk.uiSmall.copyWith(color: ok ? Tk.success : Tk.textFaint),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Flexible(
+                    child: Text(
+                      ok ? t.version ?? 'installed' : 'not on PATH',
+                      textAlign: TextAlign.right,
+                      overflow: TextOverflow.ellipsis,
+                      style: Tk.uiSmall.copyWith(color: ok ? Tk.success : Tk.textFaint),
+                    ),
+                  ),
+                  if (onInstall != null) ...[
+                    const SizedBox(width: 8),
+                    OptionPill(label: 'Install', active: false, onTap: onInstall!),
+                  ],
+                ],
               ),
             ),
           ],

@@ -8,6 +8,8 @@ import 'package:path/path.dart' as p;
 import 'package:simple_ide/features/git/git_service.dart';
 import 'package:simple_ide/app/ide_controller.dart';
 import 'package:simple_ide/features/explorer/workspace.dart';
+import 'package:simple_ide/features/settings/toolchain_install_dialog.dart';
+import 'package:simple_ide/features/settings/toolchain_installer.dart';
 import 'package:simple_ide/shared/tokens.dart';
 import 'package:simple_ide/shared/widgets.dart';
 
@@ -275,11 +277,27 @@ class _GitPanelState extends ConsumerState<GitPanel> {
       );
     }
     if (st == null || !st.gitAvailable) {
+      final gitSpec = Platform.isWindows ? ToolchainInstaller.specFor('git') : null;
       return Padding(
         padding: const EdgeInsets.all(14),
-        child: Text(
-          'Git was not found on PATH. Install Git for Windows to manage repositories and push to GitHub.',
-          style: Tk.ui.copyWith(color: Tk.textMuted, height: 1.5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Git was not found on PATH. Install Git for Windows to manage repositories and push to GitHub.',
+              style: Tk.ui.copyWith(color: Tk.textMuted, height: 1.5),
+            ),
+            if (gitSpec != null) ...[
+              const SizedBox(height: 12),
+              PrimaryButton(
+                label: 'Install Git',
+                onPressed: () async {
+                  final ok = await showToolchainInstallDialog(context, ref.read(ideProvider), gitSpec);
+                  if (ok && mounted) _refresh();
+                },
+              ),
+            ],
+          ],
         ),
       );
     }

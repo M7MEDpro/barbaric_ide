@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+import 'package:re_editor/re_editor.dart';
 
 import 'package:simple_ide/features/runner/console.dart';
 import 'package:simple_ide/app/ide_controller.dart';
@@ -55,6 +56,17 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
             actions: [
               IconBtn(icon: Icons.note_add_outlined, tooltip: 'New file', onPressed: () => _newEntry(context, folder: false)),
               IconBtn(icon: Icons.create_new_folder_outlined, tooltip: 'New folder', onPressed: () => _newEntry(context, folder: true)),
+              IconBtn(
+                icon: Icons.my_location_rounded,
+                tooltip: 'Reveal active file',
+                onPressed: ide.active != null && p.isWithin(ws.root, ide.active!.path)
+                    ? () {
+                        final target = ide.active!.path;
+                        ws.reveal(target);
+                        setState(() => _selected = target);
+                      }
+                    : null,
+              ),
               IconBtn(icon: Icons.refresh_rounded, tooltip: 'Refresh', onPressed: () => ws.refresh()),
               IconBtn(icon: Icons.unfold_less_rounded, tooltip: 'Collapse folders', onPressed: ws.collapseAll),
             ],
@@ -361,7 +373,15 @@ class _TreeRowViewState extends State<_TreeRowView> {
         onTap: widget.onTap,
         onSecondaryTapUp: (d) => widget.onMenu(d.globalPosition),
         child: Container(
-          color: bg,
+          decoration: BoxDecoration(
+            color: bg,
+            border: Border(
+              left: BorderSide(
+                color: isActive && !widget.selected ? Tk.accent : Colors.transparent,
+                width: 2,
+              ),
+            ),
+          ),
           child: Stack(
             children: [
               // Indent guides.
@@ -401,12 +421,7 @@ class _TreeRowViewState extends State<_TreeRowView> {
                         ),
                       ),
                     ),
-                    if (widget.dirty)
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: const BoxDecoration(color: Tk.accent, shape: BoxShape.circle),
-                      ),
+                    if (widget.dirty) const StatusDot(color: Tk.accent, size: 7),
                   ],
                 ),
               ),
@@ -438,7 +453,7 @@ class _EmptyFolder extends StatelessWidget {
   }
 }
 
-class _OutlineSection extends StatelessWidget {
+class _OutlineSection extends StatefulWidget {
   const _OutlineSection({
     required this.doc,
     required this.expanded,
@@ -452,7 +467,29 @@ class _OutlineSection extends StatelessWidget {
   final ValueChanged<CodeSymbol> onJump;
 
   @override
+  State<_OutlineSection> createState() => _OutlineSectionState();
+}
+
+class _OutlineSectionState extends State<_OutlineSection> {
+  CodeLines? _cachedLines;
+  String? _cachedLangId;
+  List<CodeSymbol> _cachedSymbols = const [];
+
+  List<CodeSymbol> _symbolsFor(EditorDocument doc) {
+    final lines = doc.controller.codeLines;
+    final langId = doc.language.id;
+    if (identical(lines, _cachedLines) && langId == _cachedLangId) {
+      return _cachedSymbols;
+    }
+    _cachedLines = lines;
+    _cachedLangId = langId;
+    return _cachedSymbols = extractSymbolsIndexed(lines.length, (i) => lines[i].text, langId);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final doc = widget.doc;
+    final expanded = widget.expanded;
     return Container(
       decoration: const BoxDecoration(
         color: Tk.sidebar,
@@ -462,7 +499,7 @@ class _OutlineSection extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           InkWell(
-            onTap: onToggle,
+            onTap: widget.onToggle,
             child: SizedBox(
               height: 28,
               child: Padding(
@@ -498,7 +535,7 @@ class _OutlineSection extends StatelessWidget {
             FrameSafeBuilder(
               listenable: doc.controller,
               builder: (context) {
-                final symbols = extractSymbols(doc.controller.text, doc.language.id);
+                final symbols = _symbolsFor(doc);
                 if (symbols.isEmpty) {
                   return Padding(
                     padding: const EdgeInsets.fromLTRB(14, 2, 14, 10),
@@ -507,6 +544,11 @@ class _OutlineSection extends StatelessWidget {
                       child: Text('No symbols found', style: Tk.uiSmall.copyWith(color: Tk.textFaint)),
                     ),
                   );
+                }
+                final cursorLine = doc.controller.selection.extentIndex + 1;
+                var activeIdx = -1;
+                for (var i = 0; i < symbols.length; i++) {
+                  if (symbols[i].line <= cursorLine) activeIdx = i;
                 }
                 return ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 160),
@@ -518,36 +560,10 @@ class _OutlineSection extends StatelessWidget {
                       itemCount: symbols.length,
                       itemBuilder: (context, i) {
                         final sym = symbols[i];
-                        return InkWell(
-                          onTap: () => onJump(sym),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 22,
-                                  child: Text(
-                                    sym.tag,
-                                    style: Tk.code.copyWith(
-                                      fontSize: 10.5,
-                                      color: sym.kind == SymbolKind.classType || sym.kind == SymbolKind.struct
-                                          ? Tk.warning
-                                          : Tk.info,
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    sym.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Tk.uiSmall.copyWith(color: Tk.text),
-                                  ),
-                                ),
-                                Text('${sym.line}', style: Tk.code.copyWith(fontSize: 10.5, color: Tk.textFaint)),
-                              ],
-                            ),
-                          ),
+                        return _OutlineRow(
+                          sym: sym,
+                          active: i == activeIdx,
+                          onTap: () => widget.onJump(sym),
                         );
                       },
                     ),
@@ -556,6 +572,61 @@ class _OutlineSection extends StatelessWidget {
               },
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _OutlineRow extends StatefulWidget {
+  const _OutlineRow({required this.sym, required this.active, required this.onTap});
+
+  final CodeSymbol sym;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  State<_OutlineRow> createState() => _OutlineRowState();
+}
+
+class _OutlineRowState extends State<_OutlineRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final sym = widget.sym;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: Container(
+          color: widget.active ? Tk.listActive : (_hover ? Tk.hover : Colors.transparent),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 22,
+                child: Text(
+                  sym.tag,
+                  style: Tk.code.copyWith(
+                    fontSize: 10.5,
+                    color: sym.kind == SymbolKind.classType || sym.kind == SymbolKind.struct ? Tk.warning : Tk.info,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  sym.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Tk.uiSmall.copyWith(color: widget.active || _hover ? Tk.textStrong : Tk.text),
+                ),
+              ),
+              Text('${sym.line}', style: Tk.code.copyWith(fontSize: 10.5, color: Tk.textFaint)),
+            ],
+          ),
+        ),
       ),
     );
   }

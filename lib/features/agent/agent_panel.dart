@@ -97,7 +97,7 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
             _buildHeader(ide, agent),
             _buildSelectorBar(ide, agent),
             const Divider(height: 1, color: Tk.border),
-            Expanded(child: _buildMessages(agent)),
+            Expanded(child: _buildMessages(ide, agent)),
             _buildInputBox(ide, agent, active?.name),
           ],
         ),
@@ -130,29 +130,38 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
           StatusDot(color: !agent.checked ? Tk.textFaint : (found ? Tk.success : Tk.warning)),
           const SizedBox(width: 8),
           Expanded(
-            child: DropdownButton<String>(
-              value: agent.selectedId,
-              isExpanded: true,
-              isDense: true,
-              underline: const SizedBox.shrink(),
-              dropdownColor: Tk.raised,
-              style: Tk.uiSmall.copyWith(color: Tk.textStrong),
-              items: [
-                for (final a in agentPresets)
-                  DropdownMenuItem(
-                    value: a.id,
-                    child: Text(
-                      a.command.isEmpty
-                          ? a.name
-                          : '${a.name}${agent.availableIds.contains(a.id) ? '' : ' (not on PATH)'}',
-                      overflow: TextOverflow.ellipsis,
-                      style: Tk.uiSmall.copyWith(
-                        color: a.command.isEmpty || agent.availableIds.contains(a.id) ? Tk.textStrong : Tk.textFaint,
+            child: Container(
+              height: 30,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: Tk.editor,
+                borderRadius: Tk.radius,
+                border: Border.all(color: Tk.borderStrong),
+              ),
+              child: DropdownButton<String>(
+                value: agent.selectedId,
+                isExpanded: true,
+                isDense: true,
+                underline: const SizedBox.shrink(),
+                dropdownColor: Tk.raised,
+                style: Tk.uiSmall.copyWith(color: Tk.textStrong),
+                items: [
+                  for (final a in agentPresets)
+                    DropdownMenuItem(
+                      value: a.id,
+                      child: Text(
+                        a.command.isEmpty
+                            ? a.name
+                            : '${a.name}${agent.availableIds.contains(a.id) ? '' : ' (not on PATH)'}',
+                        overflow: TextOverflow.ellipsis,
+                        style: Tk.uiSmall.copyWith(
+                          color: a.command.isEmpty || agent.availableIds.contains(a.id) ? Tk.textStrong : Tk.textFaint,
+                        ),
                       ),
                     ),
-                  ),
-              ],
-              onChanged: agent.busy ? null : (v) => agent.selectAgent(v!),
+                ],
+                onChanged: agent.busy ? null : (v) => agent.selectAgent(v!),
+              ),
             ),
           ),
           if (agent.selectedId == 'custom')
@@ -170,13 +179,18 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
     );
   }
 
-  Widget _buildMessages(AgentController agent) {
+  Widget _buildMessages(IdeController ide, AgentController agent) {
     if (agent.messages.isEmpty) {
-      const starters = [
-        ('Explain this file', 'Explain what this file does clearly and concisely.'),
-        ('Find bugs', 'Review this file for potential bugs, edge cases, or performance issues.'),
-        ('Refactor', 'Suggest clean refactoring improvements for this file.'),
-      ];
+      final starters = ide.active != null
+          ? const [
+              ('Explain this file', 'Explain what this file does clearly and concisely.'),
+              ('Find bugs', 'Review this file for potential bugs, edge cases, or performance issues.'),
+              ('Refactor', 'Suggest clean refactoring improvements for this file.'),
+            ]
+          : const [
+              ('Summarize project', 'Summarize the architecture and main entry points of this project.'),
+              ('Review structure', 'Inspect this project layout and suggest any clean improvements.'),
+            ];
       return Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -213,7 +227,13 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
       controller: _scroll,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       itemCount: agent.messages.length,
-      itemBuilder: (context, i) => _MessageBubble(msg: agent.messages[i]),
+      itemBuilder: (context, i) => _MessageBubble(
+        msg: agent.messages[i],
+        onCopy: () {
+          Clipboard.setData(ClipboardData(text: agent.messages[i].text));
+          ide.notify('Copied message');
+        },
+      ),
     );
   }
 
@@ -277,30 +297,64 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
   }
 }
 
-class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.msg});
+class _MessageBubble extends StatefulWidget {
+  const _MessageBubble({required this.msg, required this.onCopy});
   final AgentMessage msg;
+  final VoidCallback onCopy;
+
+  @override
+  State<_MessageBubble> createState() => _MessageBubbleState();
+}
+
+class _MessageBubbleState extends State<_MessageBubble> {
+  bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
+    final msg = widget.msg;
     final isUser = msg.role == ChatRole.user;
     final isSys = msg.role == ChatRole.system;
+    final canCopy = !isUser && !msg.streaming && msg.text.isNotEmpty;
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        constraints: const BoxConstraints(maxWidth: 320),
-        decoration: BoxDecoration(
-          color: isUser ? Tk.listActive : Tk.editor,
-          borderRadius: Tk.radiusLg,
-          border: Border.all(color: isSys ? Tk.error.withValues(alpha: 0.5) : Tk.border),
-        ),
-        child: SelectableText(
-          msg.streaming && msg.text.isEmpty ? 'Thinking…' : msg.text,
-          style: isUser
-              ? Tk.ui.copyWith(color: Tk.textStrong)
-              : Tk.code.copyWith(fontSize: 12.2, color: isSys ? Tk.error : Tk.text),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          constraints: const BoxConstraints(maxWidth: 320),
+          decoration: BoxDecoration(
+            color: isUser ? Tk.listActive : Tk.editor,
+            borderRadius: Tk.radiusLg,
+            border: Border.all(color: isSys ? Tk.error.withValues(alpha: 0.5) : Tk.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SelectableText(
+                msg.streaming && msg.text.isEmpty ? 'Thinking…' : msg.text,
+                style: isUser
+                    ? Tk.ui.copyWith(color: Tk.textStrong)
+                    : Tk.code.copyWith(fontSize: 12.2, color: isSys ? Tk.error : Tk.text),
+              ),
+              if (canCopy && _hover)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: IconBtn(
+                      icon: Icons.copy_rounded,
+                      tooltip: 'Copy response',
+                      size: 13,
+                      box: 20,
+                      onPressed: widget.onCopy,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

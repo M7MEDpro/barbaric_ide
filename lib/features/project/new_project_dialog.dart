@@ -6,6 +6,8 @@ import 'package:path/path.dart' as p;
 import 'package:simple_ide/app/ide_controller.dart';
 import 'package:simple_ide/features/project/folder_picker.dart';
 import 'package:simple_ide/features/project/project_template.dart';
+import 'package:simple_ide/features/settings/toolchain_install_dialog.dart';
+import 'package:simple_ide/features/settings/toolchain_installer.dart';
 import 'package:simple_ide/features/settings/toolchains.dart';
 import 'package:simple_ide/shared/tokens.dart';
 import 'package:simple_ide/shared/widgets.dart';
@@ -21,7 +23,7 @@ Future<void> showNewProjectDialog(BuildContext context, IdeController ide) async
   final result = await showDialog<({String projectDir, String? entryPath})>(
     context: context,
     barrierColor: Colors.black45,
-    builder: (ctx) => _NewProjectDialog(initialParent: initialParent, extraPath: ide.settings.extraPath),
+    builder: (ctx) => _NewProjectDialog(initialParent: initialParent, ide: ide),
   );
   if (result == null) return;
   ide.updateSettings((s) => s.lastProjectDir = p.dirname(result.projectDir));
@@ -30,10 +32,10 @@ Future<void> showNewProjectDialog(BuildContext context, IdeController ide) async
 }
 
 class _NewProjectDialog extends StatefulWidget {
-  const _NewProjectDialog({required this.initialParent, this.extraPath = const []});
+  const _NewProjectDialog({required this.initialParent, required this.ide});
 
   final String initialParent;
-  final List<String> extraPath;
+  final IdeController ide;
 
   @override
   State<_NewProjectDialog> createState() => _NewProjectDialogState();
@@ -42,7 +44,7 @@ class _NewProjectDialog extends StatefulWidget {
 class _NewProjectDialogState extends State<_NewProjectDialog> {
   late final TextEditingController _name;
   late final TextEditingController _location;
-  late final Future<List<Toolchain>> _tools = detectToolchains(extraPath: widget.extraPath);
+  late Future<List<Toolchain>> _tools = detectToolchains(extraPath: widget.ide.settings.extraPath);
   ProjectTemplate _selected = projectTemplates.first;
   String _buildTool = projectTemplates.first.buildTools.first;
   bool _createSample = true;
@@ -286,7 +288,22 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
                   ],
                   if (_selected.toolchainCommand != null) ...[
                     const SizedBox(height: 14),
-                    _ToolchainStatus(tools: _tools, command: _selected.toolchainCommand!, labelWidth: labelW),
+                    _ToolchainStatus(
+                      tools: _tools,
+                      command: _selected.toolchainCommand!,
+                      labelWidth: labelW,
+                      onInstall: Platform.isWindows && ToolchainInstaller.specFor(_selected.toolchainCommand!) != null
+                          ? () async {
+                              final spec = ToolchainInstaller.specFor(_selected.toolchainCommand!)!;
+                              final ok = await showToolchainInstallDialog(context, widget.ide, spec);
+                              if (ok && mounted) {
+                                setState(() {
+                                  _tools = detectToolchains(extraPath: widget.ide.settings.extraPath);
+                                });
+                              }
+                            }
+                          : null,
+                    ),
                   ],
                 ],
               ),
@@ -394,11 +411,17 @@ class _FieldRow extends StatelessWidget {
 }
 
 class _ToolchainStatus extends StatelessWidget {
-  const _ToolchainStatus({required this.tools, required this.command, this.labelWidth = 84});
+  const _ToolchainStatus({
+    required this.tools,
+    required this.command,
+    this.labelWidth = 84,
+    this.onInstall,
+  });
 
   final Future<List<Toolchain>> tools;
   final String command;
   final double labelWidth;
+  final VoidCallback? onInstall;
 
   @override
   Widget build(BuildContext context) {
@@ -428,6 +451,10 @@ class _ToolchainStatus extends StatelessWidget {
                   style: Tk.uiSmall.copyWith(color: ok ? Tk.textMuted : Tk.warning),
                 ),
               ),
+              if (!ok && onInstall != null) ...[
+                const SizedBox(width: 8),
+                OptionPill(label: 'Install', active: false, onTap: onInstall!),
+              ],
             ],
           );
         },

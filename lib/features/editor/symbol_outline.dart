@@ -57,12 +57,20 @@ const _nonFnKeywords = {
  */
 List<CodeSymbol> extractSymbols(String text, String languageId) {
   if (text.isEmpty) return const [];
-  final out = <CodeSymbol>[];
   final lines = text.split('\n');
-  final limit = lines.length < 2000 ? lines.length : 2000;
+  return extractSymbolsIndexed(lines.length, (i) => lines[i], languageId);
+}
+
+/**
+ * Zero-join symbol extraction over an indexed line source such as `CodeLines`.
+ */
+List<CodeSymbol> extractSymbolsIndexed(int lineCount, String Function(int) lineAt, String languageId) {
+  if (lineCount == 0) return const [];
+  final out = <CodeSymbol>[];
+  final limit = lineCount < 2000 ? lineCount : 2000;
 
   for (var i = 0; i < limit && out.length < 300; i++) {
-    final raw = lines[i];
+    final raw = lineAt(i);
     final trimmed = raw.trimLeft();
     if (trimmed.isEmpty || trimmed.startsWith('//') || trimmed.startsWith('#') || trimmed.startsWith('/*') || trimmed.startsWith('*')) {
       continue;
