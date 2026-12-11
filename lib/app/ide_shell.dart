@@ -137,7 +137,7 @@ class _IdeShellState extends ConsumerState<IdeShell> {
       PaletteCommand('Project run config…', () => showProjectConfigDialog(context, i), group: 'Run'),
       PaletteCommand('Edit run commands', () => showSettings(context), group: 'Run'),
       PaletteCommand('New project', _newProject, shortcut: 'Ctrl+Shift+N', group: 'File'),
-      PaletteCommand('New file', _newFile, shortcut: 'Ctrl+N', group: 'File'),
+      PaletteCommand('New file', _newFile, shortcut: 'Ctrl+N / Alt+Insert', group: 'File'),
       PaletteCommand('Open folder', _openFolder, shortcut: 'Ctrl+O', group: 'File'),
       PaletteCommand('Save', i.saveActive, shortcut: 'Ctrl+S', group: 'File'),
       PaletteCommand('Save all', i.saveAll, shortcut: 'Ctrl+Shift+S', group: 'File'),
@@ -315,6 +315,10 @@ class _IdeShellState extends ConsumerState<IdeShell> {
     }
     if (alt && !ctrl && key == LogicalKeyboardKey.keyO && i.isExtensionActive(ExtensionId.cpp)) {
       run(i.switchCppHeaderSource);
+      return true;
+    }
+    if (alt && !ctrl && !shift && key == LogicalKeyboardKey.insert) {
+      run(_newFile);
       return true;
     }
     if (!ctrl || alt) return false;

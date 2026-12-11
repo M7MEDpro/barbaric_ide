@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:simple_ide/features/runner/console.dart';
@@ -334,6 +335,55 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+
+    await tester.runAsync(() => ide.closeFolder());
+    ide.workspace?.dispose();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 25));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    try {
+      tmp.deleteSync(recursive: true);
+    } catch (_) {}
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('JetBrains New File popup supports ArrowDown selection and Directory creation', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final tmp = Directory.systemTemp.createTempSync('sid_jb_dir');
+    final mainPy = File(p.join(tmp.path, 'main.py'))..writeAsStringSync('print("hi")\n');
+    final ide = IdeController(Settings()..autoSave = false);
+    await tester.pumpWidget(BarbaricIdeApp(controller: ide));
+    await tester.runAsync(() async {
+      await ide.openFolder(tmp.path);
+      await ide.openFile(mainPy.path);
+    });
+    await tester.pump(const Duration(milliseconds: 50));
+
+    await tester.tap(find.byTooltip('New file'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('New Python File'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(find.text('New Python Script'), findsOneWidget);
+
+    await tester.tap(find.text('Directory'));
+    await tester.pump();
+    expect(find.text('New Directory'), findsOneWidget);
+
+    final dialogField = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)).first;
+    await tester.enterText(dialogField, 'src/models');
+    await tester.pump();
+    await tester.tap(find.text('Create'));
+    await tester.pump();
+    for (var i = 0; i < 30 && !Directory(p.join(tmp.path, 'src', 'models')).existsSync(); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    expect(Directory(p.join(tmp.path, 'src', 'models')).existsSync(), isTrue);
+    expect(ide.active?.name, 'main.py');
 
     await tester.runAsync(() => ide.closeFolder());
     ide.workspace?.dispose();

@@ -1,0 +1,7 @@
+Project Name: Barbaric IDE
+Public GitHub Repository: https://github.com/M7MEDpro/barbaric_ide
+
+Direct Repository Links:
+- Project Report (PDF): https://github.com/M7MEDpro/barbaric_ide/blob/main/docs/Barbaric_IDE_Project_Report.pdf
+- Project Report (DOCX): https://github.com/M7MEDpro/barbaric_ide/blob/main/docs/Barbaric_IDE_Project_Report.docx
+- Demo Video (MP4): https://github.com/M7MEDpro/barbaric_ide/blob/main/docs/Barbaric_IDE_Demo.mp4

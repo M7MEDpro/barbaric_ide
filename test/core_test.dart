@@ -768,4 +768,43 @@ func (s *Server) Start() {}
     final b = extractSymbolsIndexed(lines.length, (i) => lines[i], 'dart');
     expect(b.map((s) => (s.name, s.kind, s.line)), a.map((s) => (s.name, s.kind, s.line)));
   });
+
+  test('planNewFiles handles nested paths, header guards, Java packages, Flutter widgets, and Directory', () {
+    final cppClass = allNewFileKinds.firstWhere((k) => k.id == 'cpp_class');
+    final cpp = planNewFiles(
+      kind: cppClass,
+      rawName: 'entities/Player',
+      namespace: 'game::core',
+      headerExt: '.hpp',
+      createPair: true,
+      usePragmaOnce: false,
+    );
+    expect(cpp.length, 2);
+    expect(cpp[0].relPath, p.join('entities', 'Player.hpp'));
+    expect(cpp[0].content, contains('#ifndef PLAYER_HPP'));
+    expect(cpp[0].content, contains('namespace game::core'));
+    expect(cpp[1].relPath, p.join('entities', 'Player.cpp'));
+    expect(cpp[1].content, contains('#include "Player.hpp"'));
+
+    final javaRec = allNewFileKinds.firstWhere((k) => k.id == 'java_record');
+    final rec = planNewFiles(kind: javaRec, rawName: 'com.demo.Order');
+    expect(rec.single.relPath, p.join('com', 'demo', 'Order.java'));
+    expect(rec.single.content, contains('package com.demo;'));
+    expect(rec.single.content, contains('public record Order()'));
+
+    final stateless = allNewFileKinds.firstWhere((k) => k.id == 'flutter_stateless');
+    final w = planNewFiles(kind: stateless, rawName: 'UserCard');
+    expect(w.single.relPath, 'user_card.dart');
+    expect(w.single.content, contains('class UserCard extends StatelessWidget'));
+
+    final pyScript = allNewFileKinds.firstWhere((k) => k.id == 'py_script');
+    final py = planNewFiles(kind: pyScript, rawName: 'runner');
+    expect(py.single.relPath, 'runner.py');
+    expect(py.single.content, contains("if __name__ == '__main__':"));
+
+    final dirKind = allNewFileKinds.firstWhere((k) => k.id == 'directory');
+    final dir = planNewFiles(kind: dirKind, rawName: 'src/models');
+    expect(dir.single.isDir, isTrue);
+    expect(dir.single.relPath, p.join('src', 'models'));
+  });
 }

@@ -211,11 +211,21 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
     return null;
   }
 
-  Future<void> _newEntry(BuildContext context, {required bool folder, String? dir}) async {
+  Future<void> _newEntry(
+    BuildContext context, {
+    required bool folder,
+    String? dir,
+    String? initialKindId,
+  }) async {
     final ide = ref.read(ideProvider);
     final target = dir ?? _targetDir(ide);
-    if (!folder) {
-      final created = await showNewFileDialog(context, ide, targetDir: target);
+    if (!folder || initialKindId != null) {
+      final created = await showNewFileDialog(
+        context,
+        ide,
+        targetDir: target,
+        initialKindId: initialKindId ?? (folder ? 'directory' : null),
+      );
       if (created != null && mounted) setState(() => _selected = created);
       return;
     }
@@ -230,6 +240,17 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
     if (name == null) return;
     await ide.createEntry(target, name, folder: true);
     if (mounted) setState(() => _selected = p.join(target, name));
+  }
+
+  List<NewFileKind> _quickTemplates(IdeController ide, String dir) {
+    final ws = ide.workspace;
+    final lang = detectProjectLanguage(
+      dir,
+      activeFilePath: ide.active?.path,
+      workspaceFiles: ws?.allFiles(limit: 200) ?? const [],
+    );
+    if (lang == null) return const [];
+    return allNewFileKinds.where((k) => k.langId == lang).take(2).toList();
   }
 
   Future<void> _rename(BuildContext context, FsEntry e) async {
@@ -265,9 +286,12 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
   void _rootMenu(BuildContext context, Offset pos) {
     final ide = ref.read(ideProvider);
     final root = ide.workspace!.root;
+    final quick = _quickTemplates(ide, root);
     showContextMenu(context, pos, [
-      ContextItem('New file…', () => _newEntry(context, folder: false, dir: root)),
-      ContextItem('New folder…', () => _newEntry(context, folder: true, dir: root)),
+      ContextItem('New…', () => _newEntry(context, folder: false, dir: root), shortcut: 'Alt+Insert'),
+      for (final k in quick)
+        ContextItem('New ${k.label}…', () => _newEntry(context, folder: false, dir: root, initialKindId: k.id)),
+      ContextItem('New Directory…', () => _newEntry(context, folder: true, dir: root, initialKindId: 'directory')),
       const ContextItem.divider(),
       ContextItem('Reveal in File Explorer', () => Process.run('explorer.exe', [root])),
       ContextItem('Refresh', () => ide.workspace!.refresh()),
@@ -278,6 +302,7 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
     setState(() => _selected = e.path);
     final ide = ref.read(ideProvider);
     final dir = e.isDir ? e.path : p.dirname(e.path);
+    final quick = _quickTemplates(ide, dir);
     showContextMenu(context, pos, [
       if (!e.isDir) ContextItem('Open', () => ide.openFile(e.path)),
       if (!e.isDir) ContextItem('Run', () async {
@@ -285,8 +310,10 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
         await ide.runActive();
       }, shortcut: 'F5'),
       if (!e.isDir) const ContextItem.divider(),
-      ContextItem('New file…', () => _newEntry(context, folder: false, dir: dir)),
-      ContextItem('New folder…', () => _newEntry(context, folder: true, dir: dir)),
+      ContextItem('New…', () => _newEntry(context, folder: false, dir: dir), shortcut: 'Alt+Insert'),
+      for (final k in quick)
+        ContextItem('New ${k.label}…', () => _newEntry(context, folder: false, dir: dir, initialKindId: k.id)),
+      ContextItem('New Directory…', () => _newEntry(context, folder: true, dir: dir, initialKindId: 'directory')),
       const ContextItem.divider(),
       ContextItem('Rename…', () => _rename(context, e), shortcut: 'F2'),
       ContextItem('Delete', () => _delete(context, e), shortcut: 'Del', danger: true),
