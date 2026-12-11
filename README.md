@@ -96,3 +96,9 @@ test/
   core_test.dart        Unit and compiler/git integration tests
   widget_test.dart      Widget and layout overflow tests
 ```
+
+## Project Report
+
+The written project report (including system architecture, OS concepts, verification summary, and team members) is available in:
+- [Barbaric_IDE_Project_Report.docx](docs/Barbaric_IDE_Project_Report.docx)
+- [Barbaric_IDE_Project_Report.pdf](docs/Barbaric_IDE_Project_Report.pdf)
